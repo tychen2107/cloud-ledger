@@ -192,7 +192,7 @@ body[data-quick] .k{padding:6px 0}
 
   <div class="cats" id="cats"></div>
 
-  <div class="det" id="det"></div>
+  <div class="det" id="det" hidden></div>
 
   <div class="keys" id="keys"></div>
 
@@ -593,7 +593,13 @@ function drawBackup(B){
 var SUBS=[['早餐','午餐','晚餐','點心','宵夜','飲品'],['捷運','公車','計程車','火車','加油','停車'],['衣服','鞋包','美妝','3C','禮物'],['電影','遊戲','旅遊','聚會'],['家用','衛生','醫療','水電'],[]];
 var detId=null;
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function hideDet(){detId=null;$('det').removeAttribute('data-record');$('det').innerHTML='<div class="hint">點分類記帳後，可以在這裡補細項和備註 ☁️</div>'}
+function hideDet(){
+  detId=null;
+  var details=$('det');
+  details.hidden=true;
+  details.removeAttribute('data-record');
+  details.replaceChildren();
+}
 function showDet(id){
   var r=id===editId?editDraft:recOf(id),D=$('det');
   if(!r){hideDet();return}
@@ -627,7 +633,6 @@ function showDet(id){
 }
 function nextEntry(){
   hideDet();
-  $('det').hidden=true;
   var keys=$('keys');
   keys.firstElementChild.focus({preventScroll:true});
   keys.scrollIntoView({block:'nearest'});
