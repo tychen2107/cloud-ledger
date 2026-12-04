@@ -144,6 +144,10 @@ body[data-quick] .k{padding:6px 0}
 .option-item{padding:8px 0;border-bottom:1px solid var(--line)}
 .option-name{margin-bottom:5px;overflow-wrap:anywhere}
 .note-suggestions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px}
+#det[hidden]{display:none}
+.option-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+.option-summary span:first-child{min-width:0;overflow-wrap:anywhere}
+.option-next{margin-top:10px;background:#e8f4ec;border-color:#c6ddcb}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#cfe5f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="雲朵記帳">
 </head>
@@ -328,21 +332,34 @@ function optionButton(r,key,row,action){
   b.onclick=action;
   return b;
 }
-function drawOptions(r,key,box){
-  var rows=optionsFor(key),title=key==='p'?'付款方式':'細項';
-  box.replaceChildren(mk('div','option-label',title));
-  var grid=mk('div','option-grid'),field=key==='p'?'p':'s';
+function drawOptions(r,key,box,expanded){
+  var title=key==='p'?'付款方式':'細項',field=key==='p'?'p':'s';
+  if(r[field]){
+    var summary=mk('button','option-button option-summary');
+    summary.append(mk('span','',title+'｜'+r[field]),mk('span','',expanded?'收合':'更改'));
+    summary.setAttribute('aria-expanded',String(Boolean(expanded)));
+    summary.onclick=function(){drawOptions(r,key,box,!expanded);box.firstElementChild.focus()};
+    box.replaceChildren(summary);
+    if(!expanded)return;
+  }else{
+    box.replaceChildren(mk('div','option-label',title));
+  }
+  var rows=optionsFor(key),grid=mk('div','option-grid');
   box.appendChild(grid);
   function choose(name,fromSheet){
     r[field]=r[field]===name?null:name;
     saveDetails(r);drawOptions(r,key,box);
     if(fromSheet)closeSheet();
+    if(r[field])box.firstElementChild.focus({preventScroll:true});
   }
   rows.filter(function(row){return row.pin&&!row.hidden}).forEach(function(row){
     grid.appendChild(optionButton(r,key,row,function(){choose(row.name,false)}));
   });
-  var current=rows.find(function(row){return !row.hidden&&row.pin&&row.name===r[field]});
-  if(r[field]&&!current)box.appendChild(mk('div','option-label','已選：'+r[field]));
+  if(r[field]){
+    var clear=mk('button','option-button','清空'+title);
+    clear.onclick=function(){choose(r[field],false)};
+    grid.appendChild(clear);
+  }
   var more=mk('button','option-button option-more','更多'+title);
   more.onclick=function(){
     function showMenu(managing){
@@ -350,7 +367,7 @@ function drawOptions(r,key,box){
       body.replaceChildren(mk('div','big',managing?'管理'+title:title));
       $('sheet').hidden=false;
       if(managing){
-        drawOptionManager(key,body,function(){showMenu(false)},function(){drawOptions(r,key,box)});
+        drawOptionManager(key,body,function(){showMenu(false)},function(){drawOptions(r,key,box,true)});
         return;
       }
       optionsFor(key).filter(function(row){return !row.hidden}).forEach(function(row){
@@ -563,7 +580,7 @@ function hideDet(){detId=null;$('det').removeAttribute('data-record');$('det').i
 function showDet(id){
   var r=id===editId?editDraft:recOf(id),D=$('det');
   if(!r){hideDet();return}
-  detId=id;D.setAttribute('data-record','');
+  detId=id;D.hidden=false;D.setAttribute('data-record','');
   D.innerHTML='<div class="t">'+(r===editDraft?'細項、付款方式與備註':CATS[r.c][0]+' '+fmt(r.a)+(r.c===5?'，其他是什麼呢？寫個備註吧':'，以下都可不填'))+'</div>'+'<div class="option-group subs"></div><div class="option-group pays"></div>'+'<input type="text" maxlength="40" enterkeyhint="done" placeholder="'+(r.c===5?'這筆是買什麼呢？':'備註（可不填）')+'" value="'+esc(r.n||'')+'">';
   drawOptions(r,String(r.c),D.querySelector('.subs'));
   drawOptions(r,'p',D.querySelector('.pays'));
@@ -581,10 +598,22 @@ function showDet(id){
     });
     suggestions.hidden=!suggestions.children.length;
   };
+  if(r!==editDraft){
+    var next=mk('button','option-button option-next','完成，記下一筆');
+    next.onclick=nextEntry;
+    D.appendChild(next);
+  }
   D.onfocusout=function(e){
     if(e.target!==input&&!suggestions.contains(e.target))return;
     if(!suggestions.contains(e.relatedTarget)&&e.relatedTarget!==input)suggestions.hidden=true;
   };
+}
+function nextEntry(){
+  hideDet();
+  $('det').hidden=true;
+  var keys=$('keys');
+  keys.firstElementChild.focus({preventScroll:true});
+  keys.scrollIntoView({block:'nearest'});
 }
 function finishEdit(){
   editId=null;editDraft=null;fresh=false;buf='';
