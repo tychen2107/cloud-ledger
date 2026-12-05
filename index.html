@@ -163,30 +163,37 @@ body[data-quick] .k{padding:6px 0}
     <div class="cloudbox">
       <svg id="cloud" viewBox="0 0 200 150">
         <defs>
-          <path id="cloud-body" d="M49 107C30 109 17 98 17 81C17 66 29 55 44 55C46 36 62 23 79 24C91 24 102 29 108 38C114 31 123 28 132 30C145 32 155 43 157 57C172 57 185 68 186 83C187 100 174 111 158 112C149 112 143 110 138 108C131 119 119 125 105 122C98 121 91 118 87 114C75 120 59 118 49 107Z"/>
-          <radialGradient id="cloud-wash" cx="37%" cy="30%" r="75%">
+          <path id="cloud-body" d="M74 104C60 115 39 115 27 104C12 91 20 68 43 62C38 47 54 34 70 39C79 19 99 14 115 20C129 24 137 34 138 48C146 45 157 51 159 61C178 67 185 79 181 93C177 109 158 116 141 109C128 127 93 128 74 104Z"/>
+          <radialGradient id="cloud-wash" cx="43%" cy="36%" r="72%">
             <stop offset="0" stop-color="#fffdf5"/>
-            <stop offset=".58" style="stop-color:var(--c1,#f6fbff)"/>
-            <stop offset="1" style="stop-color:var(--c2,#d3e7f5)"/>
+            <stop offset=".65" stop-color="#f9f4e8"/>
+            <stop offset="1" stop-color="#e5e1d5"/>
           </radialGradient>
-          <radialGradient id="cloud-blush">
-            <stop offset="0" style="stop-color:var(--bl,#f7a9a0)" stop-opacity=".78"/>
-            <stop offset="1" style="stop-color:var(--bl,#f7a9a0)" stop-opacity="0"/>
+          <radialGradient id="cloud-ink-wash">
+            <stop offset="0" stop-color="#a7c0c4" stop-opacity=".65"/>
+            <stop offset="1" stop-color="#a7c0c4" stop-opacity="0"/>
           </radialGradient>
+          <clipPath id="cloud-silhouette"><use href="#cloud-body"/></clipPath>
           <filter id="cloud-paper" x="-10%" y="-10%" width="120%" height="120%">
-            <feTurbulence type="fractalNoise" baseFrequency=".065" numOctaves="2" seed="7" result="grain"/>
-            <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.3"/>
+            <feTurbulence type="fractalNoise" baseFrequency=".055" numOctaves="2" seed="7" result="grain"/>
+            <feDisplacementMap in="SourceGraphic" in2="grain" scale="1.6"/>
           </filter>
         </defs>
-        <ellipse cx="102" cy="135" rx="51" ry="4" fill="#779ab3" opacity=".19"/>
+        <ellipse cx="102" cy="134" rx="58" ry="5" fill="#78939d" opacity=".20"/>
+        <use href="#cloud-body" transform="translate(2 3)" fill="#7e99a4" stroke="#7e99a4" stroke-width="7" opacity=".23"/>
         <g filter="url(#cloud-paper)">
-          <use href="#cloud-body" transform="translate(2 4)" style="fill:var(--cl2,#bdd9ed)" opacity=".58"/>
-          <use href="#cloud-body" fill="url(#cloud-wash)" style="stroke:var(--cl,#8fb3cf)" stroke-width="2.7" stroke-linejoin="round"/>
-          <path d="M28 77C31 68 40 65 50 65M55 48C61 36 75 31 86 34M147 53C150 58 151 63 150 68" fill="none" stroke="#fffdf7" stroke-width="3" stroke-linecap="round" opacity=".74"/>
-          <path d="M31 94C41 103 52 99 57 103C65 109 72 111 83 107M142 104C155 106 169 102 175 94" fill="none" style="stroke:var(--cl2,#bdd9ed)" stroke-width="3.5" stroke-linecap="round" opacity=".47"/>
+          <use href="#cloud-body" fill="url(#cloud-wash)" stroke="#fffdf7" stroke-width="8" stroke-linejoin="round"/>
+          <g clip-path="url(#cloud-silhouette)">
+            <ellipse cx="40" cy="103" rx="34" ry="18" fill="url(#cloud-ink-wash)"/>
+            <ellipse cx="118" cy="117" rx="46" ry="15" fill="url(#cloud-ink-wash)"/>
+            <ellipse cx="167" cy="94" rx="28" ry="19" fill="url(#cloud-ink-wash)"/>
+            <ellipse cx="120" cy="29" rx="18" ry="13" fill="url(#cloud-ink-wash)"/>
+            <path d="M31 81Q35 71 51 70M79 37Q90 27 105 27M146 68Q156 71 160 78" fill="none" stroke="#fffdf7" stroke-width="4" opacity=".72" stroke-linecap="round"/>
+          </g>
+          <use href="#cloud-body" fill="none" stroke="#9b9484" stroke-width="1.55" stroke-linejoin="round"/>
         </g>
-        <ellipse cx="74" cy="94" rx="14" ry="9" fill="url(#cloud-blush)"/>
-        <ellipse cx="136" cy="94" rx="14" ry="9" fill="url(#cloud-blush)"/>
+        <path d="M165 44C158 38 156 33 160 31C163 29 166 31 167 34C169 31 174 31 176 35C178 40 171 42 165 44Z" fill="#f4ecd9" stroke="#fffdf7" stroke-width="5" stroke-linejoin="round"/>
+        <path d="M165 44C158 38 156 33 160 31C163 29 166 31 167 34C169 31 174 31 176 35C178 40 171 42 165 44Z" fill="none" stroke="#a09886" stroke-width="1.15"/>
         <g id="eyes" stroke="#6b5a4e" stroke-width="3.5" stroke-linecap="round" fill="none"></g>
         <path id="mouth" d="" stroke="#6b5a4e" stroke-width="3" stroke-linecap="round" fill="none"/>
         <g id="extra"></g>
