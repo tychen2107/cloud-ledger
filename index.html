@@ -163,14 +163,30 @@ body[data-quick] .k{padding:6px 0}
     <div class="cloudbox">
       <svg id="cloud" viewBox="0 0 200 150">
         <defs>
-          <filter id="wc" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="4"/></filter>
-          <radialGradient id="cg" gradientUnits="userSpaceOnUse" cx="88" cy="40" r="108"><stop offset="0" style="stop-color:var(--c1,#f6fbff)"/><stop offset="1" style="stop-color:var(--c2,#d3e7f5)"/></radialGradient><radialGradient id="gl"><stop offset="0" stop-color="#fff6e6" stop-opacity=".95"/><stop offset=".6" stop-color="#fde8e0" stop-opacity=".5"/><stop offset="1" stop-color="#fde8e0" stop-opacity="0"/></radialGradient>
+          <path id="cloud-body" d="M49 107C30 109 17 98 17 81C17 66 29 55 44 55C46 36 62 23 79 24C91 24 102 29 108 38C114 31 123 28 132 30C145 32 155 43 157 57C172 57 185 68 186 83C187 100 174 111 158 112C149 112 143 110 138 108C131 119 119 125 105 122C98 121 91 118 87 114C75 120 59 118 49 107Z"/>
+          <radialGradient id="cloud-wash" cx="37%" cy="30%" r="75%">
+            <stop offset="0" stop-color="#fffdf5"/>
+            <stop offset=".58" style="stop-color:var(--c1,#f6fbff)"/>
+            <stop offset="1" style="stop-color:var(--c2,#d3e7f5)"/>
+          </radialGradient>
+          <radialGradient id="cloud-blush">
+            <stop offset="0" style="stop-color:var(--bl,#f7a9a0)" stop-opacity=".78"/>
+            <stop offset="1" style="stop-color:var(--bl,#f7a9a0)" stop-opacity="0"/>
+          </radialGradient>
+          <filter id="cloud-paper" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence type="fractalNoise" baseFrequency=".065" numOctaves="2" seed="7" result="grain"/>
+            <feDisplacementMap in="SourceGraphic" in2="grain" scale="2.3"/>
+          </filter>
         </defs>
-        <defs><filter id="bl" x="-40%" y="-80%" width="180%" height="260%"><feGaussianBlur stdDeviation="1.8"/></filter></defs><ellipse cx="105" cy="139" rx="52" ry="5" fill="#7fa3c0" opacity=".22"/>
-        <defs><g id="cs"><ellipse cx="98" cy="74" rx="56" ry="28"/><circle cx="54" cy="68" r="26"/><circle cx="94" cy="42" r="28"/><circle cx="138" cy="50" r="22"/><circle cx="160" cy="80" r="25"/><circle cx="126" cy="104" r="22"/><circle cx="82" cy="102" r="26"/></g></defs>
-        <g filter="url(#wc)" transform="translate(104 72) rotate(-3) scale(.88) translate(-105 -68)"><g style="fill:var(--cl2,#bdd9ed);stroke:var(--cl2,#bdd9ed);transition:fill .5s,stroke .5s" stroke-width="7" stroke-linejoin="round" transform="translate(5 4)"><use href="#cs"/></g><g style="fill:var(--cl,#8fb3cf);stroke:var(--cl,#8fb3cf);transition:fill .5s,stroke .5s" stroke-width="7" stroke-linejoin="round"><use href="#cs"/></g><g fill="url(#cg)"><use href="#cs"/></g></g>
-        <ellipse cx="76" cy="95" rx="9" ry="6" filter="url(#bl)" style="fill:var(--bl,#f7a9a0);transition:fill .5s" opacity=".8"/>
-        <ellipse cx="134" cy="95" rx="9" ry="6" filter="url(#bl)" style="fill:var(--bl,#f7a9a0);transition:fill .5s" opacity=".8"/>
+        <ellipse cx="102" cy="135" rx="51" ry="4" fill="#779ab3" opacity=".19"/>
+        <g filter="url(#cloud-paper)">
+          <use href="#cloud-body" transform="translate(2 4)" style="fill:var(--cl2,#bdd9ed)" opacity=".58"/>
+          <use href="#cloud-body" fill="url(#cloud-wash)" style="stroke:var(--cl,#8fb3cf)" stroke-width="2.7" stroke-linejoin="round"/>
+          <path d="M28 77C31 68 40 65 50 65M55 48C61 36 75 31 86 34M147 53C150 58 151 63 150 68" fill="none" stroke="#fffdf7" stroke-width="3" stroke-linecap="round" opacity=".74"/>
+          <path d="M31 94C41 103 52 99 57 103C65 109 72 111 83 107M142 104C155 106 169 102 175 94" fill="none" style="stroke:var(--cl2,#bdd9ed)" stroke-width="3.5" stroke-linecap="round" opacity=".47"/>
+        </g>
+        <ellipse cx="74" cy="94" rx="14" ry="9" fill="url(#cloud-blush)"/>
+        <ellipse cx="136" cy="94" rx="14" ry="9" fill="url(#cloud-blush)"/>
         <g id="eyes" stroke="#6b5a4e" stroke-width="3.5" stroke-linecap="round" fill="none"></g>
         <path id="mouth" d="" stroke="#6b5a4e" stroke-width="3" stroke-linecap="round" fill="none"/>
         <g id="extra"></g>
