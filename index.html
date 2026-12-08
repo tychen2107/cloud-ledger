@@ -148,6 +148,9 @@ body[data-quick] .k{padding:6px 0}
 .option-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
 .option-summary span:first-child{min-width:0;overflow-wrap:anywhere}
 .option-next{margin-top:10px;background:#e8f4ec;border-color:#c6ddcb}
+.payment-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.payment-filters label{display:grid;gap:4px;min-width:0;font-size:13px}
+.payment-filters select{width:100%;min-width:0;min-height:44px;border:1.5px solid #ecdcc4;border-radius:12px;background:#fffefb;color:var(--ink);padding:6px;font:inherit;font-size:16px}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#cfe5f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="雲朵記帳">
 </head>
@@ -485,8 +488,35 @@ function drawPaymentTotals(body,records,field,title,color){
   ranked.forEach(function(entry){
     var name=entry[0];
     body.appendChild(statRow(null,name||'未標記',entry[1],Math.max(1,ranked[0][1]),color,function(){
-      S.mode='detail';S.cat=null;S.today=false;S.paymentFilter={field:field,name:name,title:title};drawSheet();
+      S.mode='detail';S.cat=null;S.today=false;S.paymentFilters={[field]:name};drawSheet();
     }));
+  });
+}
+function drawPaymentFilters(records,filters){
+  var group=mk('div','payment-filters');
+  [['p','付款方式'],['f','扣款來源']].forEach(function(pair){
+    var field=pair[0],label=mk('label','',pair[1]),select=mk('select');
+    var names=Array.from(new Set(records.map(function(r){return r[field]||null})));
+    if(filters[field]!==undefined&&!names.includes(filters[field]))names.push(filters[field]);
+    names.sort(function(a,b){return a===null?1:b===null?-1:a.localeCompare(b,'zh-Hant')});
+    var all=mk('option','','全部');all.value='';select.appendChild(all);
+    names.forEach(function(name,i){
+      var option=mk('option','',name===null?'未標記':name);option.value=String(i);
+      select.appendChild(option);
+    });
+    select.value=filters[field]===undefined?'':String(names.indexOf(filters[field]));
+    select.onchange=function(){
+      if(select.value==='')delete filters[field];
+      else filters[field]=names[Number(select.value)];
+      drawSheet();
+    };
+    label.appendChild(select);group.appendChild(label);
+  });
+  return group;
+}
+function matchesPaymentFilters(record,filters){
+  return ['p','f'].every(function(field){
+    return filters[field]===undefined||(record[field]||null)===filters[field];
   });
 }
 function drawSheet(){
@@ -496,7 +526,7 @@ function drawSheet(){
   pv.onclick=function(){S.m--;if(S.m<0){S.m=11;S.y--}S.cat=null;drawSheet()};
   nx.onclick=function(){S.m++;if(S.m>11){S.m=0;S.y++}S.cat=null;drawSheet()};nx.disabled=isCur;
   nav.appendChild(pv);nav.appendChild(lb);nav.appendChild(nx);B.appendChild(nav);
-  var tabs=mk('div','tabs');[['stats','統計'],['detail','明細'],['backup','備份']].forEach(function(t){var b=mk('button','tab'+(S.mode===t[0]?' on':''),t[1]);b.onclick=function(){S.mode=t[0];S.cat=null;S.paymentFilter=null;drawSheet()};tabs.appendChild(b)});B.appendChild(tabs);
+  var tabs=mk('div','tabs');[['stats','統計'],['detail','明細'],['backup','備份']].forEach(function(t){var b=mk('button','tab'+(S.mode===t[0]?' on':''),t[1]);b.onclick=function(){S.mode=t[0];S.cat=null;S.paymentFilters={};drawSheet()};tabs.appendChild(b)});B.appendChild(tabs);
   if(S.mode==='backup'){drawBackup(B);return}
   var mrs=recs.filter(function(r){var d=new Date(r.t);return d.getFullYear()===S.y&&d.getMonth()===S.m});
   if(S.mode==='stats'){
@@ -517,13 +547,13 @@ function drawSheet(){
   }
   var fc=mk('div','chips');
   function fch(label,on,fn){var b=mk('button','chip'+(on?' on':''),label);b.onclick=fn;fc.appendChild(b)}
-  var filter=S.paymentFilter;
-  if(filter)fch(filter.title+'：'+(filter.name||'未標記')+' ×',true,function(){S.paymentFilter=null;drawSheet()});
-  fch('全部',S.cat===null&&!S.today&&!filter,function(){S.cat=null;S.today=false;S.paymentFilter=null;drawSheet()});
+  var filters=S.paymentFilters||(S.paymentFilters={});
+  fch('全部',S.cat===null&&!S.today&&!Object.keys(filters).length,function(){S.cat=null;S.today=false;S.paymentFilters={};drawSheet()});
   if(isCur)fch('今天',S.today,function(){S.today=true;S.cat=null;drawSheet()});
   CATS.forEach(function(c,i){fch(c[0],S.cat===i,function(){S.cat=i;S.today=false;drawSheet()})});
   B.appendChild(fc);
-  var rs=mrs.filter(function(r){return (S.cat===null||r.c===S.cat)&&(!S.today||sameDay(new Date(r.t),n))&&(!filter||(r[filter.field]||null)===filter.name)}).sort(function(a,b){return b.t-a.t});
+  B.appendChild(drawPaymentFilters(mrs,filters));
+  var rs=mrs.filter(function(r){return (S.cat===null||r.c===S.cat)&&(!S.today||sameDay(new Date(r.t),n))&&matchesPaymentFilters(r,filters)}).sort(function(a,b){return b.t-a.t});
   var sum=0;rs.forEach(function(r){sum+=r.a});
   B.appendChild(mk('div','big',rs.length+' 筆，共 '+fmt(sum)));
   if(S.cat!==null&&rs.length){var sb={};rs.forEach(function(r){var k=r.s||'未分細項';sb[k]=(sb[k]||0)+r.a});B.appendChild(mk('div','toprow',Object.keys(sb).sort(function(a,b){return sb[b]-sb[a]}).map(function(k){return k+' '+fmt(sb[k])}).join('　')))}
