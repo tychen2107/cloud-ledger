@@ -272,7 +272,7 @@ function render(){markDot();
   list.forEach(function(r){
     var d=new Date(r.t),row=document.createElement('div');row.className='row';
     var hm=(showAll?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+'<small>'+hm+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
+    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+(r.f?'<em class="pm">'+esc(r.f)+'</em>':'')+'<small>'+hm+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
     row.onclick=function(){startEdit(r)};addDel(row,r);
     L.appendChild(row);
   });
@@ -315,7 +315,7 @@ function normalizeOptions(rows){
 }
 function optionsFor(key){
   if(Array.isArray(optionSettings[key]))return optionSettings[key];
-  var names=key==='p'?PAYS.concat(PAYC):SUBS[+key].concat(CUS[key]||[]);
+  var names=key==='p'?PAYS.concat(PAYC):key==='f'?[]:SUBS[+key].concat(CUS[key]||[]);
   return normalizeOptions(names.map(function(name,i){return {name:name,pin:i<6}}));
 }
 function storeOptions(key,rows){
@@ -325,8 +325,9 @@ function storeOptions(key,rows){
   optionSettings=updated;
   return true;
 }
+function optionField(key){return key==='p'||key==='f'?key:'s'}
 function optionButton(r,key,row,action){
-  var selected=r[key==='p'?'p':'s']===row.name;
+  var selected=r[optionField(key)]===row.name;
   var b=mk('button','option-button'+(selected?' on':''),row.name);
   if(selected)b.appendChild(mk('span','option-check',' ✓'));
   b.setAttribute('aria-pressed',String(selected));
@@ -334,10 +335,10 @@ function optionButton(r,key,row,action){
   return b;
 }
 function drawOptions(r,key,box,expanded){
-  var title=key==='p'?'付款方式':'細項',field=key==='p'?'p':'s';
-  if(r[field]){
+  var field=optionField(key),title={p:'付款方式',f:'扣款來源',s:'細項'}[field];
+  if(r[field]||field==='f'){
     var summary=mk('button','option-button option-summary');
-    summary.append(mk('span','',title+'｜'+r[field]),mk('span','',expanded?'收合':'更改'));
+    summary.append(mk('span','',title+'｜'+(r[field]||'選填')),mk('span','',expanded?'收合':r[field]?'更改':'選擇'));
     summary.setAttribute('aria-expanded',String(Boolean(expanded)));
     summary.onclick=function(){drawOptions(r,key,box,!expanded);box.firstElementChild.focus()};
     box.replaceChildren(summary);
@@ -351,7 +352,7 @@ function drawOptions(r,key,box,expanded){
     r[field]=r[field]===name?null:name;
     saveDetails(r);drawOptions(r,key,box);
     if(fromSheet)closeSheet();
-    if(r[field])box.firstElementChild.focus({preventScroll:true});
+    if(r[field]||field==='f')box.firstElementChild.focus({preventScroll:true});
   }
   rows.filter(function(row){return row.pin&&!row.hidden}).forEach(function(row){
     grid.appendChild(optionButton(r,key,row,function(){choose(row.name,false)}));
@@ -362,6 +363,7 @@ function drawOptions(r,key,box,expanded){
     grid.appendChild(clear);
   }
   var more=mk('button','option-button option-more','更多'+title);
+  if(field==='f'&&!rows.some(function(row){return !row.hidden}))more.textContent='新增或管理扣款來源';
   more.onclick=function(){
     function showMenu(managing){
       var body=$('sb');
@@ -378,7 +380,7 @@ function drawOptions(r,key,box,expanded){
       manage.onclick=function(){showMenu(true)};
       body.appendChild(manage);
     }
-    showMenu(false);
+    showMenu(field==='f'&&!optionsFor(key).some(function(row){return !row.hidden}));
   };
   box.appendChild(more);
 }
@@ -464,12 +466,28 @@ function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFu
 function closeSheet(){$('sheet').hidden=true}
 function sheetRow(r){
   var d=new Date(r.t),row=mk('div','row');row.style.setProperty('--tint',CATS[r.c][1]);
-  row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
+  row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+(r.f?'<em class="pm">'+esc(r.f)+'</em>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
   row.onclick=function(){closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
 }
 function statRow(i,label,val,max,color,fn){
   var d=mk('div','sr');d.innerHTML=(i===null?'':ico(i))+'<div class="sn"><div class="sl"><span>'+label+'</span><b>'+fmt(val)+(i===null?'':' ›')+'</b></div><div class="bt"><i style="width:'+Math.max(3,Math.round(val/max*100))+'%;background:'+color+'"></i></div></div>';
   d.onclick=fn;return d;
+}
+function drawPaymentTotals(body,records,field,title,color){
+  if(!records.some(function(r){return r[field]}))return;
+  var totals=new Map();
+  records.forEach(function(r){
+    var name=r[field]||null;
+    totals.set(name,(totals.get(name)||0)+r.a);
+  });
+  var ranked=Array.from(totals).sort(function(a,b){return b[1]-a[1]});
+  body.appendChild(mk('div','dh',title));
+  ranked.forEach(function(entry){
+    var name=entry[0];
+    body.appendChild(statRow(null,name||'未標記',entry[1],Math.max(1,ranked[0][1]),color,function(){
+      S.mode='detail';S.cat=null;S.today=false;S.paymentFilter={field:field,name:name,title:title};drawSheet();
+    }));
+  });
 }
 function drawSheet(){
   var B=$('sb'),n=new Date(),isCur=S.y===n.getFullYear()&&S.m===n.getMonth();B.innerHTML='';
@@ -478,7 +496,7 @@ function drawSheet(){
   pv.onclick=function(){S.m--;if(S.m<0){S.m=11;S.y--}S.cat=null;drawSheet()};
   nx.onclick=function(){S.m++;if(S.m>11){S.m=0;S.y++}S.cat=null;drawSheet()};nx.disabled=isCur;
   nav.appendChild(pv);nav.appendChild(lb);nav.appendChild(nx);B.appendChild(nav);
-  var tabs=mk('div','tabs');[['stats','統計'],['detail','明細'],['backup','備份']].forEach(function(t){var b=mk('button','tab'+(S.mode===t[0]?' on':''),t[1]);b.onclick=function(){S.mode=t[0];S.cat=null;S.pay=null;drawSheet()};tabs.appendChild(b)});B.appendChild(tabs);
+  var tabs=mk('div','tabs');[['stats','統計'],['detail','明細'],['backup','備份']].forEach(function(t){var b=mk('button','tab'+(S.mode===t[0]?' on':''),t[1]);b.onclick=function(){S.mode=t[0];S.cat=null;S.paymentFilter=null;drawSheet()};tabs.appendChild(b)});B.appendChild(tabs);
   if(S.mode==='backup'){drawBackup(B);return}
   var mrs=recs.filter(function(r){var d=new Date(r.t);return d.getFullYear()===S.y&&d.getMonth()===S.m});
   if(S.mode==='stats'){
@@ -489,8 +507,8 @@ function drawSheet(){
     var mx=Math.max.apply(null,per.concat([1]));
     per.map(function(v,i){return [i,v]}).filter(function(p){return p[1]>0}).sort(function(a,b){return b[1]-a[1]}).forEach(function(p){B.appendChild(statRow(p[0],CATS[p[0]][0]+'　'+Math.round(p[1]/tot*100)+'%',p[1],mx,BAR[p[0]],function(){S.mode='detail';S.cat=p[0];drawSheet()}))});
     if(!mrs.length)B.appendChild(mk('div','empty-note','這個月還沒有紀錄'));
-    var pm={},hasP=false;mrs.forEach(function(r){var k=r.p||'未標記';pm[k]=(pm[k]||0)+r.a;if(r.p)hasP=true});
-    if(hasP){B.appendChild(mk('div','dh','付款方式'));var pmx=Math.max.apply(null,Object.keys(pm).map(function(k){return pm[k]}));Object.keys(pm).sort(function(a,b){return pm[b]-pm[a]}).forEach(function(k){B.appendChild(statRow(null,k,pm[k],pmx,'#c5afe3',function(){S.mode='detail';S.cat=null;S.today=false;S.pay=k;drawSheet()}))})}
+    drawPaymentTotals(B,mrs,'p','付款方式','#c5afe3');
+    drawPaymentTotals(B,mrs,'f','扣款來源','#9cc8e6');
     B.appendChild(mk('div','dh','各月份（點一下切換）'));
     var mm={};recs.forEach(function(r){var d=new Date(r.t),k=d.getFullYear()*12+d.getMonth();mm[k]=(mm[k]||0)+r.a});
     var ks=Object.keys(mm).map(Number).sort(function(a,b){return b-a}),m2=Math.max.apply(null,ks.map(function(k){return mm[k]}).concat([1]));
@@ -499,12 +517,13 @@ function drawSheet(){
   }
   var fc=mk('div','chips');
   function fch(label,on,fn){var b=mk('button','chip'+(on?' on':''),label);b.onclick=fn;fc.appendChild(b)}
-  if(S.pay)fch('付款：'+S.pay+' ×',true,function(){S.pay=null;drawSheet()});
-  fch('全部',S.cat===null&&!S.today&&!S.pay,function(){S.cat=null;S.today=false;S.pay=null;drawSheet()});
+  var filter=S.paymentFilter;
+  if(filter)fch(filter.title+'：'+(filter.name||'未標記')+' ×',true,function(){S.paymentFilter=null;drawSheet()});
+  fch('全部',S.cat===null&&!S.today&&!filter,function(){S.cat=null;S.today=false;S.paymentFilter=null;drawSheet()});
   if(isCur)fch('今天',S.today,function(){S.today=true;S.cat=null;drawSheet()});
   CATS.forEach(function(c,i){fch(c[0],S.cat===i,function(){S.cat=i;S.today=false;drawSheet()})});
   B.appendChild(fc);
-  var rs=mrs.filter(function(r){return (S.cat===null||r.c===S.cat)&&(!S.today||sameDay(new Date(r.t),n))&&(!S.pay||(r.p||'未標記')===S.pay)}).sort(function(a,b){return b.t-a.t});
+  var rs=mrs.filter(function(r){return (S.cat===null||r.c===S.cat)&&(!S.today||sameDay(new Date(r.t),n))&&(!filter||(r[filter.field]||null)===filter.name)}).sort(function(a,b){return b.t-a.t});
   var sum=0;rs.forEach(function(r){sum+=r.a});
   B.appendChild(mk('div','big',rs.length+' 筆，共 '+fmt(sum)));
   if(S.cat!==null&&rs.length){var sb={};rs.forEach(function(r){var k=r.s||'未分細項';sb[k]=(sb[k]||0)+r.a});B.appendChild(mk('div','toprow',Object.keys(sb).sort(function(a,b){return sb[b]-sb[a]}).map(function(k){return k+' '+fmt(sb[k])}).join('　')))}
@@ -541,9 +560,9 @@ function exportBackup(say){
 }
 function exportExcel(say){
   try{
-    var rows=[['日期','金額','大分類','細項','付款方式','備註']];
+    var rows=[['日期','金額','大分類','細項','付款方式','扣款來源','備註']];
     recs.slice().sort(function(a,b){return a.t-b.t}).forEach(function(r){
-      rows.push([ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.n]);
+      rows.push([ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.f,r.n]);
     });
     var blob=makeLedgerWorkbook(rows);
     var name='雲朵記帳_明細_'+ymd(new Date())+'.xlsx',url=URL.createObjectURL(blob);
@@ -556,18 +575,18 @@ function exportExcel(say){
 function importBackup(t,say){
   try{var o=JSON.parse(t);if(!o||o.app!=='cloud-ledger'||!Array.isArray(o.recs))throw 0;
     var ids={},add=0;recs.forEach(function(r){ids[r.id]=1});
-    o.recs.forEach(function(r){if(r&&typeof r.id==='number'&&typeof r.a==='number'&&r.c>=0&&r.c<6&&!ids[r.id]){recs.push({id:r.id,a:r.a,c:r.c,t:+r.t||r.id,s:r.s?String(r.s).slice(0,24):null,p:r.p?String(r.p).slice(0,24):null,n:r.n?String(r.n).slice(0,40):''});ids[r.id]=1;add++}});
+    o.recs.forEach(function(r){if(r&&typeof r.id==='number'&&typeof r.a==='number'&&r.c>=0&&r.c<6&&!ids[r.id]){recs.push({id:r.id,a:r.a,c:r.c,t:+r.t||r.id,s:r.s?String(r.s).slice(0,24):null,p:r.p?String(r.p).slice(0,24):null,f:typeof r.f==='string'?r.f.slice(0,24):null,n:r.n?String(r.n).slice(0,40):''});ids[r.id]=1;add++}});
     recs.sort(function(a,b){return a.t-b.t});
     if(o.subs)for(var k in o.subs){if(+k>=0&&+k<6&&Array.isArray(o.subs[k])){var cur=CUS[k]=CUS[k]||[];o.subs[k].forEach(function(s){s=String(s).slice(0,6);if(s&&cur.indexOf(s)<0&&SUBS[k].indexOf(s)<0)cur.push(s)})}}
     if(Array.isArray(o.pays))o.pays.forEach(function(s){s=String(s).slice(0,6);if(s&&PAYS.concat(PAYC).indexOf(s)<0)PAYC.push(s)});savePay();
-    ['p','0','1','2','3','4','5'].forEach(function(key){
+    ['p','f','0','1','2','3','4','5'].forEach(function(key){
       if(o.options&&Array.isArray(o.options[key])){
         var imported=normalizeOptions(o.options[key]);
         var local=Array.isArray(optionSettings[key])?optionSettings[key]:[];
         var names=new Set(imported.map(function(row){return row.name}));
         storeOptions(key,imported.concat(local.filter(function(row){return !names.has(row.name)})));
       }else if(Array.isArray(optionSettings[key])){
-        var extra=key==='p'?PAYC:(CUS[key]||[]);
+        var extra=key==='p'?PAYC:key==='f'?[]:(CUS[key]||[]);
         var existing=new Set(optionSettings[key].map(function(row){return row.name}));
         storeOptions(key,optionSettings[key].concat(extra.filter(function(name){return !existing.has(name)}).map(function(name){return {name:name}})));
       }
@@ -604,9 +623,10 @@ function showDet(id){
   var r=id===editId?editDraft:recOf(id),D=$('det');
   if(!r){hideDet();return}
   detId=id;D.hidden=false;D.setAttribute('data-record','');
-  D.innerHTML='<div class="t">'+(r===editDraft?'細項、付款方式與備註':CATS[r.c][0]+' '+fmt(r.a)+(r.c===5?'，其他是什麼呢？寫個備註吧':'，以下都可不填'))+'</div>'+'<div class="option-group subs"></div><div class="option-group pays"></div>'+'<input type="text" maxlength="40" enterkeyhint="done" placeholder="'+(r.c===5?'這筆是買什麼呢？':'備註（可不填）')+'" value="'+esc(r.n||'')+'">';
+  D.innerHTML='<div class="t">'+(r===editDraft?'細項、付款方式、扣款來源與備註':CATS[r.c][0]+' '+fmt(r.a)+(r.c===5?'，其他是什麼呢？寫個備註吧':'，以下都可不填'))+'</div>'+'<div class="option-group subs"></div><div class="option-group pays"></div><div class="option-group funding"></div>'+'<input type="text" maxlength="40" enterkeyhint="done" placeholder="'+(r.c===5?'這筆是買什麼呢？':'備註（可不填）')+'" value="'+esc(r.n||'')+'">';
   drawOptions(r,String(r.c),D.querySelector('.subs'));
   drawOptions(r,'p',D.querySelector('.pays'));
+  drawOptions(r,'f',D.querySelector('.funding'));
   var input=D.querySelector('input'),suggestions=mk('div','note-suggestions');
   suggestions.hidden=true;D.appendChild(suggestions);
   input.setAttribute('aria-label','備註');
@@ -712,7 +732,7 @@ CATS.forEach(function(c,i){
       return;
     }
     if(!buf){face('oops');var a=$('amt');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake');baseTimer=setTimeout(settle,1800);return}
-    calm=false;var nid=Date.now();recs.push({id:nid,a:Number(buf),c:i,t:recTime(),s:null,p:null,n:''});save();
+    calm=false;var nid=Date.now();recs.push({id:nid,a:Number(buf),c:i,t:recTime(),s:null,p:null,f:null,n:''});save();
     buf='';showAmt();render();showDet(nid);face('happy',pickDate==null?null:'記好了，記在 '+dlabel(new Date(pickDate)));
     baseTimer=setTimeout(function(){settle()},2000);
   };

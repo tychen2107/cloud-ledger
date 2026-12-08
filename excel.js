@@ -63,6 +63,6 @@ function makeLedgerWorkbook(rows){
     '_rels/.rels':'<Relationships xmlns="'+packageNS+'"><Relationship Id="rId1" Type="'+documentNS+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml':'<workbook xmlns="'+sheetNS+'" xmlns:r="'+documentNS+'"><sheets><sheet name="記帳明細" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+packageNS+'"><Relationship Id="rId1" Type="'+documentNS+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-    'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+sheetNS+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="5" width="18" customWidth="1"/><col min="6" max="6" width="34" customWidth="1"/></cols><sheetData>'+body+'</sheetData><autoFilter ref="A1:F'+rows.length+'"/></worksheet>'
+    'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+sheetNS+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="6" width="18" customWidth="1"/><col min="7" max="7" width="34" customWidth="1"/></cols><sheetData>'+body+'</sheetData><autoFilter ref="A1:G'+rows.length+'"/></worksheet>'
   });
 }
