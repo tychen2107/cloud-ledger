@@ -154,6 +154,7 @@ body[data-quick] .k{padding:6px 0}
 .voice-entry{text-align:right;margin:0 0 6px}
 #edit:not([hidden])~.voice-entry{display:none}
 .voice-entry button{width:auto}
+.voice-icon{width:26px;height:26px;vertical-align:middle;margin-right:4px;color:#86715f}
 #voice-dialog{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,480px);max-width:100%;max-height:88dvh;overflow:auto;border:1px solid #ecdcc4;border-radius:22px 22px 0 0;background:#fffdf8;color:var(--ink);padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
 #voice-dialog::backdrop{background:#6b5a4e55}
 .voice-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
@@ -207,7 +208,7 @@ body[data-quick] .k{padding:6px 0}
 
   <div class="det" id="det" hidden></div>
 
-  <div class="voice-entry"><button id="voice-open" class="option-button">🎙 語音記帳</button></div>
+  <div class="voice-entry"><button id="voice-open" class="option-button"><svg class="voice-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><ellipse cx="16" cy="17" rx="14" ry="13" fill="#dcecf4"/><path d="M12 9a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0Z" fill="#fffdf8" stroke="currentColor" stroke-width="1.5"/><path d="M9 15v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>語音記帳</button></div>
   <div class="keys" id="keys"></div>
 
   <div class="hd"><h3 id="lh">今天的明細</h3><button class="tg" id="tg">看本月全部</button></div>
@@ -221,7 +222,7 @@ body[data-quick] .k{padding:6px 0}
     <p id="voice-date" class="option-label"></p>
     <label>說一句或輸入文字<input id="voice-text" type="text" placeholder="早餐 65，LINE Pay，台新" maxlength="120"></label>
     <div class="option-actions">
-      <button id="voice-mic" type="button" class="option-button">開始說話</button>
+      <button id="voice-mic" type="button" class="option-button"><svg class="voice-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><ellipse cx="16" cy="17" rx="14" ry="13" fill="#dcecf4"/><path d="M12 9a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0Z" fill="#fffdf8" stroke="currentColor" stroke-width="1.5"/><path d="M9 15v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>開始說話</button>
       <button id="voice-parse" type="button" class="option-button">帶入草稿</button>
     </div>
     <div class="voice-fields">

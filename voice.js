@@ -19,20 +19,33 @@ function voiceAmount(text){
 
 function parseVoiceEntry(text,categories,subcategories,payments,sources){
   var clean=function(value){return value.normalize('NFKC').toLowerCase().replace(/\s+/g,'')};
-  var remaining=clean(text);
-  function pick(names){
-    var matches=names.slice().sort(function(a,b){return clean(b).length-clean(a).length});
-    var chosen='';
-    matches.forEach(function(name){
+  function spokenName(value){
+    return value.replace(/[台臺][灣湾](?:pay|配|佩|沛)/g,'台灣pay')
+      .replace(/(?:台|臺)企(?:數|数|素)存/g,'台企數存')
+      .replace(/line(?:pay|配|佩|沛)/g,'linepay');
+  }
+  var raw=clean(text),remaining=spokenName(raw);
+  function pick(names,allowAliases){
+    var terms=new Map();
+    names.forEach(function(name){
       var term=clean(name);
-      if(term&&remaining.includes(term)){
-        if(!chosen)chosen=name;
-        remaining=remaining.replaceAll(term,' ');
-      }
+      if(allowAliases)term=spokenName(term);
+      if(!terms.has(term))terms.set(term,[]);
+      terms.get(term).push(name);
     });
+    var ordered=Array.from(terms).sort(function(a,b){return b[0].length-a[0].length});
+    var chosen='';
+    for(var entry of ordered){
+      var term=entry[0],labels=entry[1];
+      if(!term||!remaining.includes(term))continue;
+      remaining=remaining.replaceAll(term,' ');
+      var exact=labels.filter(function(label){return raw.includes(clean(label))});
+      chosen=labels.length===1?labels[0]:exact.length===1?exact[0]:'';
+      break;
+    }
     return chosen;
   }
-  var payment=pick(payments),source=pick(sources);
+  var payment=pick(payments,true),source=pick(sources,true);
   var category=categories.indexOf(pick(categories)),sub='';
   if(category>=0)sub=pick(subcategories[category]);
   else{
