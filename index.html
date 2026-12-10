@@ -337,13 +337,13 @@ function optionButton(r,key,row,action){
   b.onclick=action;
   return b;
 }
-function drawOptions(r,key,box,expanded){
+function drawOptions(r,key,box,expanded,onChange){
   var field=optionField(key),title={p:'付款方式',f:'扣款來源',s:'細項'}[field];
   if(r[field]||field==='f'){
     var summary=mk('button','option-button option-summary');
     summary.append(mk('span','',title+'｜'+(r[field]||'選填')),mk('span','',expanded?'收合':r[field]?'更改':'選擇'));
     summary.setAttribute('aria-expanded',String(Boolean(expanded)));
-    summary.onclick=function(){drawOptions(r,key,box,!expanded);box.firstElementChild.focus()};
+    summary.onclick=function(){drawOptions(r,key,box,!expanded,onChange);box.firstElementChild.focus()};
     box.replaceChildren(summary);
     if(!expanded)return;
   }else{
@@ -353,7 +353,8 @@ function drawOptions(r,key,box,expanded){
   box.appendChild(grid);
   function choose(name,fromSheet){
     r[field]=r[field]===name?null:name;
-    saveDetails(r);drawOptions(r,key,box);
+    saveDetails(r);drawOptions(r,key,box,false,onChange);
+    if(onChange)onChange();
     if(fromSheet)closeSheet();
     if(r[field]||field==='f')box.firstElementChild.focus({preventScroll:true});
   }
@@ -373,7 +374,7 @@ function drawOptions(r,key,box,expanded){
       body.replaceChildren(mk('div','big',managing?'管理'+title:title));
       $('sheet').hidden=false;
       if(managing){
-        drawOptionManager(key,body,function(){showMenu(false)},function(){drawOptions(r,key,box,true)});
+        drawOptionManager(key,body,function(){showMenu(false)},function(){drawOptions(r,key,box,true,onChange)});
         return;
       }
       optionsFor(key).filter(function(row){return !row.hidden}).forEach(function(row){
@@ -655,8 +656,12 @@ function showDet(id){
   detId=id;D.hidden=false;D.setAttribute('data-record','');
   D.innerHTML='<div class="t">'+(r===editDraft?'細項、付款方式、扣款來源與備註':CATS[r.c][0]+' '+fmt(r.a)+(r.c===5?'，其他是什麼呢？寫個備註吧':'，以下都可不填'))+'</div>'+'<div class="option-group subs"></div><div class="option-group pays"></div><div class="option-group funding"></div>'+'<input type="text" maxlength="40" enterkeyhint="done" placeholder="'+(r.c===5?'這筆是買什麼呢？':'備註（可不填）')+'" value="'+esc(r.n||'')+'">';
   drawOptions(r,String(r.c),D.querySelector('.subs'));
-  drawOptions(r,'p',D.querySelector('.pays'));
-  drawOptions(r,'f',D.querySelector('.funding'));
+  var funding=D.querySelector('.funding');
+  function showFunding(paymentChanged){
+    drawOptions(r,'f',funding,Boolean(r.p&&r.p!=='現金'&&(paymentChanged||!r.f)));
+  }
+  drawOptions(r,'p',D.querySelector('.pays'),false,function(){showFunding(true)});
+  showFunding();
   var input=D.querySelector('input'),suggestions=mk('div','note-suggestions');
   suggestions.hidden=true;D.appendChild(suggestions);
   input.setAttribute('aria-label','備註');
