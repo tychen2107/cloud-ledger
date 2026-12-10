@@ -151,6 +151,16 @@ body[data-quick] .k{padding:6px 0}
 .payment-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
 .payment-filters label{display:grid;gap:4px;min-width:0;font-size:13px}
 .payment-filters select{width:100%;min-width:0;min-height:44px;border:1.5px solid #ecdcc4;border-radius:12px;background:#fffefb;color:var(--ink);padding:6px;font:inherit;font-size:16px}
+.voice-entry{text-align:right;margin:0 0 6px}
+#edit:not([hidden])~.voice-entry{display:none}
+.voice-entry button{width:auto}
+#voice-dialog{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,480px);max-width:100%;max-height:88dvh;overflow:auto;border:1px solid #ecdcc4;border-radius:22px 22px 0 0;background:#fffdf8;color:var(--ink);padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
+#voice-dialog::backdrop{background:#6b5a4e55}
+.voice-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+#voice-dialog label{display:grid;gap:3px;font-size:14px}
+#voice-dialog input,#voice-dialog select{min-width:0;width:100%;min-height:42px;border:1px solid #ecdcc4;border-radius:12px;background:#fffefb;color:var(--ink);font:inherit;font-size:16px;padding:6px}
+#voice-dialog .option-actions{margin:6px 0}
+#voice-dialog .option-actions button[hidden]{display:none}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#cfe5f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="雲朵記帳">
 </head>
@@ -197,6 +207,7 @@ body[data-quick] .k{padding:6px 0}
 
   <div class="det" id="det" hidden></div>
 
+  <div class="voice-entry"><button id="voice-open" class="option-button">🎙 語音記帳</button></div>
   <div class="keys" id="keys"></div>
 
   <div class="hd"><h3 id="lh">今天的明細</h3><button class="tg" id="tg">看本月全部</button></div>
@@ -204,6 +215,26 @@ body[data-quick] .k{padding:6px 0}
 </div>
 
 <div id="sheet" hidden><div class="panel" role="dialog"><div class="ph"><b>雲朵帳本</b><button id="sx" aria-label="關閉">×</button></div><div id="sb"></div></div></div>
+<dialog id="voice-dialog" aria-labelledby="voice-title">
+  <div class="ph"><b id="voice-title">語音記帳</b><button id="voice-close" type="button" aria-label="關閉">×</button></div>
+  <form id="voice-form">
+    <p id="voice-date" class="option-label"></p>
+    <label>說一句或輸入文字<input id="voice-text" type="text" placeholder="早餐 65，LINE Pay，台新" maxlength="120"></label>
+    <div class="option-actions">
+      <button id="voice-mic" type="button" class="option-button">開始說話</button>
+      <button id="voice-parse" type="button" class="option-button">帶入草稿</button>
+    </div>
+    <div class="voice-fields">
+      <label>金額<input id="voice-amount" type="number" inputmode="numeric" min="1" max="9999999" step="1" required></label>
+      <label>大分類<select id="voice-category" required></select></label>
+      <label>細項<select id="voice-sub"></select></label>
+      <label>付款方式<select id="voice-payment"></select></label>
+      <label>扣款來源<select id="voice-source"></select></label>
+    </div>
+    <p id="voice-status" role="status" class="option-label"></p>
+    <button class="option-button option-next" type="submit">確認記帳</button>
+  </form>
+</dialog>
 <script src="excel.js"></script>
 <script>
 if(new URLSearchParams(location.search).get('quick')==='1')document.body.setAttribute('data-quick','');
@@ -789,6 +820,7 @@ $('dclr').onclick=function(){pickDate=null;syncChip();settle('改回今天了')}
 hideDet();showAmt();render();syncChip();settle(bkDue()?'已經超過一個月沒備份了，點我到備份頁存一份吧':null);
 $('say').onclick=function(){if(bkDue())openSheet('backup')};
 </script>
+<script src="voice.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 </body>
 </html>
