@@ -151,8 +151,9 @@ body[data-quick] .k{padding:6px 0}
 .payment-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
 .payment-filters label{display:grid;gap:4px;min-width:0;font-size:13px}
 .payment-filters select{width:100%;min-width:0;min-height:44px;border:1.5px solid #ecdcc4;border-radius:12px;background:#fffefb;color:var(--ink);padding:6px;font:inherit;font-size:16px}
-.voice-entry{text-align:right;margin:0 0 6px}
-#edit:not([hidden])~.voice-entry{display:none}
+.voice-entry{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px}
+#edit:not([hidden])~.voice-entry #voice-open{display:none}
+.option-actions .option-delete{color:#995a51}
 .voice-entry button{width:auto}
 .voice-icon{width:26px;height:26px;vertical-align:middle;margin-right:4px;color:#86715f}
 #voice-dialog{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,480px);max-width:100%;max-height:88dvh;overflow:auto;border:1px solid #ecdcc4;border-radius:22px 22px 0 0;background:#fffdf8;color:var(--ink);padding:14px 14px calc(14px + env(safe-area-inset-bottom))}
@@ -208,7 +209,7 @@ body[data-quick] .k{padding:6px 0}
 
   <div class="det" id="det" hidden></div>
 
-  <div class="voice-entry"><button id="voice-open" class="option-button"><svg class="voice-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><ellipse cx="16" cy="17" rx="14" ry="13" fill="#dcecf4"/><path d="M12 9a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0Z" fill="#fffdf8" stroke="currentColor" stroke-width="1.5"/><path d="M9 15v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>語音記帳</button></div>
+  <div class="voice-entry"><button id="manage-open" class="option-button" type="button">管理選項</button><button id="voice-open" class="option-button"><svg class="voice-icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><ellipse cx="16" cy="17" rx="14" ry="13" fill="#dcecf4"/><path d="M12 9a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0Z" fill="#fffdf8" stroke="currentColor" stroke-width="1.5"/><path d="M9 15v1a7 7 0 0 0 14 0v-1m-7 8v4m-4 0h8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>語音記帳</button></div>
   <div class="keys" id="keys"></div>
 
   <div class="hd"><h3 id="lh">今天的明細</h3><button class="tg" id="tg">看本月全部</button></div>
@@ -420,6 +421,27 @@ function drawOptions(r,key,box,expanded,onChange){
   };
   box.appendChild(more);
 }
+function openOptionSettings(){
+  var body=$('sb');
+  body.replaceChildren(mk('div','big','管理選項'));
+  $('sheet').hidden=false;
+  body.scrollTop=0;
+  function addSection(label,key){
+    var button=mk('button','option-button',label);
+    button.onclick=function(){
+      body.replaceChildren(mk('div','big',label));
+      body.scrollTop=0;
+      drawOptionManager(key,body,openOptionSettings,function(){
+        if(detId!==null)showDet(detId);
+      });
+    };
+    body.appendChild(button);
+  }
+  addSection('付款方式','p');
+  addSection('扣款來源','f');
+  body.appendChild(mk('div','dh','細分類'));
+  CATS.forEach(function(category,i){addSection(category[0]+'細分類',String(i))});
+}
 function drawOptionManager(key,body,back,refresh){
   var rows=normalizeOptions(optionsFor(key));
   var actions=mk('div','option-actions'),goBack=mk('button','option-button','返回清單');
@@ -475,6 +497,12 @@ function drawOptionManager(key,body,back,refresh){
         },!rows[i+step]);
         b.setAttribute('aria-label',row.name+(step<0?'上移':'下移'));
       });
+      var remove=addAction('刪除',function(){
+        if(!window.confirm('刪除「'+row.name+'」？已記帳的明細會保留原名稱。'))return;
+        rows.splice(i,1);commit();
+      });
+      remove.classList.add('option-delete');
+      remove.setAttribute('aria-label','刪除'+row.name);
       list.appendChild(item);
     });
   }
@@ -806,6 +834,7 @@ CATS.forEach(function(c,i){
   $('cats').appendChild(b);
 });
 
+$('manage-open').onclick=openOptionSettings;
 $('tg').onclick=function(){openSheet('detail',{today:true})};$('sbtn').onclick=function(){openSheet('stats')};$('sx').onclick=closeSheet;$('sheet').onclick=function(e){if(e.target===this)closeSheet()};
 $('today').parentNode.onclick=function(){openSheet('detail',{today:true})};
 $('month').parentNode.onclick=function(){openSheet('detail')};
