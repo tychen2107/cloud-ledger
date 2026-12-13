@@ -1,4 +1,23 @@
-const C='cloud-ledger-v20',F=['./','index.html','excel.js','voice.js','manifest.webmanifest','icon-192.png','icon-512.png','icon.svg','icon-maskable-512.png','apple-touch-icon.png','favicon-32.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(F)));self.skipWaiting()});
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x))))));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).then(r=>{if(new URL(e.request.url).origin===location.origin){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||caches.match('index.html'))))});
+const prefix='cloud-ledger-v',shell=prefix+'21';
+const entry=new URL('index.html',self.registration.scope).href;
+const files=['index.html','excel.js','voice.js','cloud-sync.js','manifest.webmanifest','icon-192.png','icon-512.png','icon.svg','icon-maskable-512.png','apple-touch-icon.png','favicon-32.png'];
+const assets=new Set(files.map(file=>new URL(file,self.registration.scope).href));
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+ const cache=await caches.open(shell);
+ await cache.addAll([...assets].map(url=>new Request(url,{cache:'reload'})));
+ await self.skipWaiting();
+})()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+ const keys=await caches.keys();
+ await Promise.all(keys.filter(key=>/^cloud-ledger-v\d+$/.test(key)&&key!==shell).map(key=>caches.delete(key)));
+ await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+ const url=new URL(event.request.url);
+ if(event.request.method!=='GET'||!url.href.startsWith(self.registration.scope))return;
+ if(event.request.mode==='navigate'&&!['', 'index.html'].includes(url.pathname.slice(new URL(self.registration.scope).pathname.length)))return;
+ if(event.request.mode==='navigate'){
+  event.respondWith(fetch(event.request).catch(async()=>await (await caches.open(shell)).match(entry)||Response.error()));return;
+ }
+ if(assets.has(url.href))event.respondWith(fetch(event.request).catch(async()=>await (await caches.open(shell)).match(url.href)||Response.error()));
+});

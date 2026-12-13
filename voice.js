@@ -120,7 +120,7 @@ function parseVoiceEntry(text,categories,subcategories,payments,sources){
     e.preventDefault();
     var value=Number(amount.value),c=category.selectedIndex-1;
     if(!Number.isInteger(value)||value<1||value>9999999||c<0)return;
-    var id=Date.now();
+    var id=newLedgerId();
     while(recOf(id))id++;
     recs.push({id:id,a:value,c:c,t:recTime(),s:sub.value||null,p:payment.value||null,f:source.value||null,n:''});
     if(!save()){recs.pop();status.textContent='儲存失敗，請再試一次。';return}

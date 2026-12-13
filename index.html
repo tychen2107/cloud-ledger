@@ -165,6 +165,13 @@ body[data-quick] .k{padding:6px 0}
 #voice-dialog input,#voice-dialog select{min-width:0;width:100%;min-height:42px;border:1px solid #ecdcc4;border-radius:12px;background:#fffefb;color:var(--ink);font:inherit;font-size:16px;padding:6px}
 #voice-dialog .option-actions{margin:6px 0}
 #voice-dialog .option-actions button[hidden]{display:none}
+ 
+.cloud-sync-entry{text-align:center;margin:6px 0}
+#cloud-ledger-open{background:#eff7fb;color:#46677b;border:1px solid #b5d2e2;border-radius:999px;padding:.3em .85em;font:inherit;font-size:.85em;cursor:pointer}
+#cloud-ledger-panel{box-sizing:border-box;width:min(92vw,440px);max-height:85dvh;padding:16px;border:1px solid #bfd7e8;border-radius:18px;background:#fffdfa;color:#64564e;overflow-wrap:anywhere}
+#cloud-ledger-panel::backdrop{background:#675b5388}
+.cloud-sync-actions{display:flex;flex-wrap:wrap;gap:6px}
+#cloud-ledger-panel [hidden]{display:none}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#cfe5f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="雲朵記帳">
 </head>
@@ -203,6 +210,7 @@ body[data-quick] .k{padding:6px 0}
     <button class="sbtn" id="sbtn">統計</button>
   </div>
 
+  <div class="cloud-sync-entry"><button type="button" id="cloud-ledger-open" aria-label="雲端同步"><span id="cloud-ledger-badge">☁ 本機帳本</span></button></div>
   <div class="edit" id="edit" hidden></div>
   <div id="edit-status" role="status"></div>
   <div class="arow"><div class="dbox"><label class="dchip" id="dchip"><span id="dtx">今天</span><input type="date" id="dinp" aria-label="記帳日期"></label><button id="dclr" class="dclr" hidden aria-label="改回今天">×</button></div><div class="amt empty" id="amt"><span>$</span><b>0</b></div><span class="dsp"></span></div>
@@ -224,6 +232,20 @@ body[data-quick] .k{padding:6px 0}
 </div>
 
 <div id="sheet" hidden><div class="panel" role="dialog"><div class="ph"><b>雲朵帳本</b><button id="sx" aria-label="關閉">×</button></div><div id="sb"></div></div></div>
+<dialog id="cloud-ledger-panel" aria-labelledby="cloud-ledger-title">
+ <div class="ph"><b id="cloud-ledger-title">雲端同步</b><button id="cloud-ledger-close" type="button" aria-label="關閉雲端同步">×</button></div>
+ <p id="cloud-ledger-identity"></p><p id="cloud-ledger-status" role="status"></p>
+ <p class="option-label">雲朵和小金庫的帳本分開。手機沒網路也能記帳；換裝置前請確認顯示「已同步」。</p>
+ <div class="cloud-sync-actions">
+  <button class="bk" type="button" id="cloud-ledger-login">使用 Google 登入</button>
+  <button class="bk" type="button" id="cloud-ledger-enable" hidden>開啟同步</button>
+  <button class="bk" type="button" id="cloud-ledger-now" hidden>立即同步</button>
+  <button class="bk" type="button" id="cloud-ledger-resolve" hidden>處理同步衝突</button>
+  <button class="bk" type="button" id="cloud-ledger-recover" hidden>下載上次復原檔</button>
+  <button class="bk" type="button" id="cloud-ledger-reload" hidden>重新整理</button>
+  <button class="bk" type="button" id="cloud-ledger-logout" hidden>登出並回本機帳本</button>
+ </div>
+</dialog>
 <dialog id="voice-dialog" aria-labelledby="voice-title">
   <div class="ph"><b id="voice-title">語音記帳</b><button id="voice-close" type="button" aria-label="關閉">×</button></div>
   <form id="voice-form">
@@ -261,7 +283,8 @@ var SH=[
  '<path d="M24 43C6 31 6 12 17 11C21 11 24 14 24 17C24 14 27 11 31 11C42 12 42 31 24 43Z" fill="#fbe9e2" stroke="#f2d2c7" stroke-width="2" stroke-linejoin="round"/>'+cute(24,24)];
 function ico(i){return '<svg viewBox="0 0 48 48" aria-hidden="true"><ellipse cx="26" cy="27" rx="22" ry="20" fill="'+CATS[i][1]+'" opacity=".5"/>'+SH[i]+'</svg>'}
 try{var s=localStorage.getItem(KEY);if(s)recs=JSON.parse(s)||[]}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(recs));return true}catch(e){return false}}
+function save(){try{var result=window.cloudLedgerSave?.();if(result!=null)return result;localStorage.setItem(KEY,JSON.stringify(recs));return true}catch(e){return false}}
+function newLedgerId(){var bits=new Uint32Array(2),n;do{crypto.getRandomValues(bits);n=(bits[0]&0x1fffff)*0x100000000+bits[1]}while(!n||recOf(n));return n}
 function $(id){return document.getElementById(id)}
 function fmt(n){return '$'+n.toLocaleString('en-US')}
 
@@ -331,13 +354,13 @@ function startEdit(r){
 var PAYS=['現金','信用卡','轉帳','行動支付'],PAYC=[],CUS={},S={},BAR=['#f2c18d','#8fc3e0','#f0a9bb','#a9d28f','#c5afe3','#f1b9a6'];
 try{CUS=JSON.parse(localStorage.getItem('cloud-ledger-subs'))||{}}catch(e){}
 try{PAYC=JSON.parse(localStorage.getItem('cloud-ledger-pays'))||[];if(!Array.isArray(PAYC))PAYC=[]}catch(e){PAYC=[]}
-function savePay(){try{localStorage.setItem('cloud-ledger-pays',JSON.stringify(PAYC))}catch(e){}}
-function saveCus(){try{localStorage.setItem('cloud-ledger-subs',JSON.stringify(CUS))}catch(e){}}
+function savePay(){try{var result=window.cloudLedgerSave?.();if(result!=null)return result;localStorage.setItem('cloud-ledger-pays',JSON.stringify(PAYC));return true}catch(e){return false}}
+function saveCus(){try{var result=window.cloudLedgerSave?.();if(result!=null)return result;localStorage.setItem('cloud-ledger-subs',JSON.stringify(CUS));return true}catch(e){return false}}
 var TRASH='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 function mk(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function saveDetails(r){
   if(r===editDraft)return;
-  save();render();
+  if(!save()){$('edit-status').textContent='這項變更沒有存好，請到雲端同步檢查狀態。';return}render();
 }
 var OPTION_KEY='cloud-ledger-options-v1',optionSettings={};
 try{
@@ -364,8 +387,10 @@ function optionsFor(key){
 function storeOptions(key,rows){
   var updated=Object.assign({},optionSettings);
   updated[key]=normalizeOptions(rows);
-  try{localStorage.setItem(OPTION_KEY,JSON.stringify(updated))}catch(e){return false}
+  var before=optionSettings;
   optionSettings=updated;
+  try{var result=window.cloudLedgerSave?.();if(result===false)throw Error();if(result==null)localStorage.setItem(OPTION_KEY,JSON.stringify(updated))}
+  catch(e){optionSettings=before;return false}
   return true;
 }
 function optionField(key){return key==='p'||key==='f'?key:'s'}
@@ -527,10 +552,11 @@ function addDel(row,r,after){
   var b=mk('button','del'),t;b.innerHTML=TRASH;b.setAttribute('aria-label','刪除');
   b.onclick=function(e){e.stopPropagation();
     if(!b.classList.contains('arm')){b.classList.add('arm');b.insertAdjacentHTML('beforeend','<span class="ok">確定？</span>');t=setTimeout(function(){b.classList.remove('arm');b.innerHTML=TRASH},2500);return}
-    clearTimeout(t);recs=recs.filter(function(x){return x.id!==r.id});
+    clearTimeout(t);var before=recs;recs=recs.filter(function(x){return x.id!==r.id});
+    if(!save()){recs=before;b.classList.remove('arm');b.innerHTML=TRASH;settle('未能儲存刪除，原紀錄保留');return}
     if(editId===r.id)finishEdit();
     if(detId===r.id)hideDet();
-    save();render();if(after)after();settle('已經刪掉囉')};
+    render();if(after)after();settle('已經刪掉囉')};
   row.appendChild(b);
 }
 function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFullYear(),m:n.getMonth(),cat:null,today:false},o||{});$('sheet').hidden=false;drawSheet()}
@@ -643,7 +669,7 @@ function syncChip(){
 }
 /* 備份提醒：超過 30 天沒備份就提醒 */
 var LBK=0;try{LBK=+localStorage.getItem('cloud-ledger-lastbk')||0}catch(e){}
-function bkDue(){if(!recs.length)return false;var b=LBK||Math.min.apply(null,recs.map(function(r){return r.t}));return Date.now()-b>30*864e5}
+function bkDue(){if(!recs.length)return false;var b=Math.max(LBK,window.cloudLedgerRecentBackup?.()||0)||recs.reduce(function(m,r){return Math.min(m,r.t)},Infinity);return Date.now()-b>30*864e5}
 function markDot(){var e=$('sbtn');if(e)e.className='sbtn'+(bkDue()?' due':'')}
 /* 備份與匯入 */
 function backupText(){return JSON.stringify({app:'cloud-ledger',v:1,exported:new Date().toISOString(),recs:recs,subs:CUS,pays:PAYC,options:optionSettings},null,1)}
@@ -689,7 +715,7 @@ function importBackup(t,say){
         storeOptions(key,optionSettings[key].concat(extra.filter(function(name){return !existing.has(name)}).map(function(name){return {name:name}})));
       }
     });
-    save();saveCus();render();settle();say('匯入完成，新增 '+add+' 筆');
+    var ok=save()&&saveCus();render();settle();say(ok?'匯入完成，新增 '+add+' 筆':'備份未能儲存，請先保留原 JSON 並檢查同步狀態。');
   }catch(e){say('這個檔案看起來不是雲朵記帳的備份')}
 }
 function drawBackup(B){
@@ -701,8 +727,11 @@ function drawBackup(B){
   excel.onclick=function(){exportExcel(say)};
   fi.type='file';fi.accept='.json,application/json';fi.hidden=true;
   b1.onclick=function(){exportBackup(say)};b2.onclick=function(){fi.click()};
-  fi.onchange=function(){var f=fi.files[0];if(!f)return;var rd=new FileReader();rd.onload=function(){importBackup(String(rd.result),say)};rd.readAsText(f);fi.value=''};
-  B.appendChild(n);B.appendChild(b1);B.appendChild(b2);B.appendChild(excel);B.appendChild(fi);
+  fi.onchange=function(){var f=fi.files[0],scope=window.cloudLedgerViewEpoch?.();if(!f)return;var rd=new FileReader();rd.onload=function(){if(scope!==window.cloudLedgerViewEpoch?.())return alert('帳本已切換，請重新選擇備份檔。');importBackup(String(rd.result),say)};rd.readAsText(f);fi.value=''};
+  n.dataset.cloudBackupCount='';
+  var cloud=mk('button','bk','雲端同步');
+  cloud.onclick=function(){window.openLedgerCloud?.()};
+  B.appendChild(n);B.appendChild(cloud);B.appendChild(b1);B.appendChild(b2);B.appendChild(excel);B.appendChild(fi);
   B.appendChild(mk('div','dh','匯入會把備份裡有、目前沒有的紀錄加進來，不會刪掉現有的。換手機時，先在舊手機下載備份檔，再到新手機匯入。'));
   B.appendChild(msg);
 }
@@ -798,8 +827,8 @@ function banner(){
   e.innerHTML='<span>修改紀錄</span><button id="ec">取消</button><button id="ed">刪除</button><button id="eok">確認修改</button>';
   $('ec').onclick=function(){finishEdit();$('edit-status').textContent='';settle()};
   $('ed').onclick=function(){
-    recs=recs.filter(function(x){return x.id!==editId});
-    finishEdit();save();render();settle('已經刪掉囉');
+    var before=recs;recs=recs.filter(function(x){return x.id!==editId});
+    if(!save()){recs=before;$('edit-status').textContent='未能儲存刪除，原紀錄保留。';return}finishEdit();render();settle('已經刪掉囉');
   };
   $('eok').onclick=confirmEdit;
   updateEditControls();
@@ -834,7 +863,8 @@ CATS.forEach(function(c,i){
       return;
     }
     if(!buf){face('oops');var a=$('amt');a.classList.remove('shake');void a.offsetWidth;a.classList.add('shake');baseTimer=setTimeout(settle,1800);return}
-    calm=false;var nid=Date.now();recs.push({id:nid,a:Number(buf),c:i,t:recTime(),s:null,p:null,f:null,n:''});save();
+    calm=false;var nid=newLedgerId();recs.push({id:nid,a:Number(buf),c:i,t:recTime(),s:null,p:null,f:null,n:''});
+    if(!save()){recs.pop();settle('這筆還沒有存好，金額已保留');return}
     buf='';showAmt();render();showDet(nid);face('happy',pickDate==null?null:'記好了，記在 '+dlabel(new Date(pickDate)));
     baseTimer=setTimeout(function(){settle()},2000);
   };
@@ -858,6 +888,7 @@ hideDet();showAmt();render();syncChip();settle(bkDue()?'已經超過一個月沒
 $('say').onclick=function(){if(bkDue())openSheet('backup')};
 </script>
 <script src="voice.js"></script>
+<script src="cloud-sync.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 </body>
 </html>
