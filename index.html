@@ -631,12 +631,12 @@ function drawSheet(){
     var mx=Math.max.apply(null,per.concat([1]));
     per.map(function(v,i){return [i,v]}).filter(function(p){return p[1]>0}).sort(function(a,b){return b[1]-a[1]}).forEach(function(p){B.appendChild(statRow(p[0],CATS[p[0]][0]+'　'+Math.round(p[1]/tot*100)+'%',p[1],mx,BAR[p[0]],function(){S.mode='detail';S.cat=p[0];drawSheet()}))});
     if(!mrs.length)B.appendChild(mk('div','empty-note','這個月還沒有紀錄'));
-    drawPaymentTotals(B,mrs,'p','付款方式','#c5afe3');
-    drawPaymentTotals(B,mrs,'f','扣款來源','#9cc8e6');
+    drawPaymentTotals(B,mrs,'p','付款方式','#73a497');
+    drawPaymentTotals(B,mrs,'f','扣款來源','#a08369');
     B.appendChild(mk('div','dh','各月份（點一下切換）'));
     var mm={};recs.forEach(function(r){var d=new Date(r.t),k=d.getFullYear()*12+d.getMonth();mm[k]=(mm[k]||0)+r.a});
     var ks=Object.keys(mm).map(Number).sort(function(a,b){return b-a}),m2=Math.max.apply(null,ks.map(function(k){return mm[k]}).concat([1]));
-    ks.forEach(function(k){var y=Math.floor(k/12),m=k%12;B.appendChild(statRow(null,y+' 年 '+(m+1)+' 月',mm[k],m2,'#9cc8e6',function(){S.y=y;S.m=m;drawSheet()}))});
+    ks.forEach(function(k){var y=Math.floor(k/12),m=k%12;B.appendChild(statRow(null,y+' 年 '+(m+1)+' 月',mm[k],m2,'#858b98',function(){S.y=y;S.m=m;drawSheet()}))});
     return;
   }
   var fc=mk('div','chips');
