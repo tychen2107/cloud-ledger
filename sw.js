@@ -1,4 +1,4 @@
-const prefix='cloud-ledger-v',shell=prefix+'23';
+const prefix='cloud-ledger-v',shell=prefix+'24';
 const entry=new URL('index.html',self.registration.scope).href;
 const files=['index.html','excel.js','voice.js','cloud-sync.js','manifest.webmanifest','icon-192.png','icon-512.png','icon.svg','icon-maskable-512.png','apple-touch-icon.png','favicon-32.png'];
 const assets=new Set(files.map(file=>new URL(file,self.registration.scope).href));

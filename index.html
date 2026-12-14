@@ -172,6 +172,22 @@ body[data-quick] .k{padding:6px 0}
 #cloud-ledger-panel::backdrop{background:#675b5388}
 .cloud-sync-actions{display:flex;flex-wrap:wrap;gap:6px}
 #cloud-ledger-panel [hidden]{display:none}
+
+#backupDiff{box-sizing:border-box;width:min(92vw,460px);max-height:88dvh;border:1px solid #c2dbe7;border-radius:18px;padding:1em;background:#fffdfa;color:#5b4e44;overflow:auto;overflow-wrap:anywhere}
+#backupDiff::backdrop{background:#675b5388}
+#backupDiff h2{font-size:1.2em;margin:0 0 .5em}
+#backupDiff p{margin:.5em 0}
+#backupDiff summary{cursor:pointer;padding:.45em 0}
+#backupDiff .import-row{padding:.65em;margin:.45em 0;background:#f0f7fb;border-radius:10px}
+#backupDiff .import-row span{display:block;white-space:pre-wrap}
+#backupDiff .import-choice{display:flex;gap:.5em;align-items:flex-start;margin:.65em 0}
+#backupDiff .import-choice input{flex:0 0 auto;width:1.15em;height:1.15em;margin:.18em 0 0;accent-color:#4e7b90}
+#backupDiff [hidden]{display:none}
+#backupDiff .import-protect{padding:.65em;background:#f8efe2;border-radius:10px}
+#backupDiff .import-actions{display:flex;gap:.5em;flex-wrap:wrap;justify-content:flex-end;margin-top:.65em}
+#backupDiff .import-actions button:last-child{background:#d6e9f4}
+#backupDiff .import-actions button:disabled{opacity:.5}
+#backupDiff .import-message{color:#893f34}
 </style>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#cfe5f5"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="雲朵記帳">
 </head>
@@ -696,27 +712,211 @@ function exportExcel(say){
     say('已產生 Excel 明細 '+name);
   }catch(e){say('無法匯出 Excel，請再試一次')}
 }
-function importBackup(t,say){
-  try{var o=JSON.parse(t);if(!o||o.app!=='cloud-ledger'||!Array.isArray(o.recs))throw 0;
-    var ids={},add=0;recs.forEach(function(r){ids[r.id]=1});
-    o.recs.forEach(function(r){if(r&&typeof r.id==='number'&&typeof r.a==='number'&&r.c>=0&&r.c<6&&!ids[r.id]){recs.push({id:r.id,a:r.a,c:r.c,t:+r.t||r.id,s:r.s?String(r.s).slice(0,24):null,p:r.p?String(r.p).slice(0,24):null,f:typeof r.f==='string'?r.f.slice(0,24):null,n:r.n?String(r.n).slice(0,40):''});ids[r.id]=1;add++}});
-    recs.sort(function(a,b){return a.t-b.t});
-    if(o.subs)for(var k in o.subs){if(+k>=0&&+k<6&&Array.isArray(o.subs[k])){var cur=CUS[k]=CUS[k]||[];o.subs[k].forEach(function(s){s=String(s).slice(0,6);if(s&&cur.indexOf(s)<0&&SUBS[k].indexOf(s)<0)cur.push(s)})}}
-    if(Array.isArray(o.pays))o.pays.forEach(function(s){s=String(s).slice(0,6);if(s&&PAYS.concat(PAYC).indexOf(s)<0)PAYC.push(s)});savePay();
-    ['p','f','0','1','2','3','4','5'].forEach(function(key){
-      if(o.options&&Array.isArray(o.options[key])){
-        var imported=normalizeOptions(o.options[key]);
-        var local=Array.isArray(optionSettings[key])?optionSettings[key]:[];
-        var names=new Set(imported.map(function(row){return row.name}));
-        storeOptions(key,imported.concat(local.filter(function(row){return !names.has(row.name)})));
-      }else if(Array.isArray(optionSettings[key])){
-        var extra=key==='p'?PAYC:key==='f'?[]:(CUS[key]||[]);
-        var existing=new Set(optionSettings[key].map(function(row){return row.name}));
-        storeOptions(key,optionSettings[key].concat(extra.filter(function(name){return !existing.has(name)}).map(function(name){return {name:name}})));
+function backupScope(){
+  return window.cloudLedgerViewEpoch?.();
+}
+function backupOptions(){
+  return {subs:CUS,pays:PAYC,options:optionSettings};
+}
+function backupRecord(row){
+  if(!row||!Number.isSafeInteger(row.id)||row.id<=0||!Number.isFinite(row.a)||row.a<0||
+     !Number.isInteger(row.c)||row.c<0||row.c>=CATS.length)throw Error('備份有無效的交易，未匯入。');
+  const t=row.t==null?row.id:row.t;
+  if(!Number.isFinite(t)||!Number.isFinite(new Date(t).getTime()))throw Error('備份有無效的交易日期，未匯入。');
+  const text=key=>{
+    const value=row[key];
+    if(value!=null&&typeof value!=='string')throw Error('備份有無效的文字欄位，未匯入。');
+    return value||'';
+  };
+  return {id:row.id,a:row.a,c:row.c,t,s:text('s')||null,p:text('p')||null,f:text('f')||null,n:text('n')};
+}
+const importOptionKeys=['p','f','0','1','2','3','4','5'];
+const importGuestKeys=['cloud-ledger-subs','cloud-ledger-pays','cloud-ledger-options-v1','cloud-ledger-v1'];
+function readImportSettings(value){
+  const subs={},pays=value.pays??[],options={};
+  const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  const strings=x=>Array.isArray(x)&&x.every(y=>typeof y==='string');
+  if(!strings(pays)||value.subs!=null&&!object(value.subs)||value.options!=null&&!object(value.options))
+    throw Error('備份的記帳選項格式不正確。');
+  for(const k of importOptionKeys){
+    if(k!=='p'&&k!=='f'&&Object.hasOwn(value.subs||{},k)){
+      if(!strings(value.subs[k]))throw Error('備份的自訂分類格式不正確。');
+      if(value.subs[k].length)subs[k]=[...new Set(value.subs[k])];
+    }
+    if(Object.hasOwn(value.options||{},k)){
+      const rows=value.options[k];
+      if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.name!=='string'))throw Error('備份的常用選項格式不正確。');
+      options[k]=normalizeOptions(rows);
+    }
+  }
+  return {subs,pays:[...new Set(pays)],options};
+}
+function mergedImportSettings(before,backup){
+  const subs={...before.subs},pays=[...new Set(before.pays.concat(backup.pays))],options={...before.options};
+  for(const k of importOptionKeys){
+    if(k!=='p'&&k!=='f'&&backup.subs[k])subs[k]=[...new Set((before.subs[k]||[]).concat(backup.subs[k]))];
+    const base=Array.isArray(before.options[k])?before.options[k]:null, incoming=backup.options[k];
+    const extras=k==='p'?pays:k==='f'?[]:(subs[k]||[]);
+    if(incoming){
+      const names=new Set(incoming.map(row=>row.name));
+      options[k]=normalizeOptions(incoming.concat((base||[]).filter(row=>!names.has(row.name))));
+    }else if(base){
+      const names=new Set(base.map(row=>row.name));
+      options[k]=normalizeOptions(base.concat(extras.filter(name=>!names.has(name)).map(name=>({name}))));
+    }
+  }
+  return {subs,pays,options};
+}
+function guardImportStamp(){
+  return {scope:backupScope(),data:JSON.stringify({recs,...backupOptions()}),raw:importGuestKeys.map(k=>localStorage.getItem(k))};
+}
+function putImportedState(nextRecords,settings,expected){
+  const old={recs,...backupOptions()};
+  recs=nextRecords;CUS=settings.subs;PAYC=settings.pays;optionSettings=settings.options;
+  let persisted=[];
+  try{
+    const cloudResult=window.cloudLedgerSave?.();
+    if(cloudResult===false)throw Error('這次沒有儲存。請先查看同步狀態，再重新比對。');
+    if(cloudResult==null){
+      const values=[CUS,PAYC,optionSettings,recs].map(x=>JSON.stringify(x));
+      for(let i=0;i<importGuestKeys.length;i++){
+        if(values[i]===expected.raw[i])continue;
+        localStorage.setItem(importGuestKeys[i],values[i]);
+        persisted.push(i);
       }
+    }
+  }catch(error){
+    for(const i of persisted.reverse()){
+      try{if(expected.raw[i]===null)localStorage.removeItem(importGuestKeys[i]);else localStorage.setItem(importGuestKeys[i],expected.raw[i]);}catch{}
+    }
+    recs=old.recs;CUS=old.subs;PAYC=old.pays;optionSettings=old.options;
+    throw error;
+  }
+}
+function importBackup(t,say,fileName='備份 JSON'){
+  if(document.getElementById('backupDiff'))return;
+  if(editDraft||buf){say('請先完成或取消目前的記帳編輯，再匯入備份。');return;}
+  try{
+    const o=JSON.parse(t);
+    if(!o||o.app!=='cloud-ledger'||o.v!=null&&o.v!==1||!Array.isArray(o.recs))
+      throw Error('這個檔案看起來不是雲朵記帳的備份。');
+    const incoming=new Map(), current=new Map(recs.map(row=>[row.id,backupRecord(row)]));
+    for(const raw of o.recs){
+      const row=backupRecord(raw);
+      if(incoming.has(row.id))throw Error('檔案有重複的紀錄編號，這次沒有匯入。');
+      incoming.set(row.id,row);
+    }
+    const settings=readImportSettings(o), priorSettings=backupOptions();
+    const merged=mergedImportSettings(priorSettings,settings);
+    const settingsSame=JSON.stringify(priorSettings)===JSON.stringify(merged);
+    const hasCurrentSettings=Object.keys(CUS).length||PAYC.length||Object.keys(optionSettings).length;
+    const only=[],changes=[],keep=[];
+    let same=0;
+    for(const [id,row] of incoming){
+      const old=current.get(id);
+      if(!old)only.push(row);
+      else if(JSON.stringify(old)===JSON.stringify(row))same++;
+      else changes.push([old,row]);
+    }
+    for(const [id,row] of current)if(!incoming.has(id))keep.push(row);
+    const expected=guardImportStamp();
+    const stillCurrent=()=>{
+      const latest=guardImportStamp();
+      if(latest.scope!==expected.scope||latest.data!==expected.data||
+         latest.raw.some((raw,i)=>raw!==expected.raw[i]))
+        throw Error('帳本在預覽期間有更新，請關閉後重新匯入。沒有覆蓋任何紀錄。');
+    };
+    const dialog=mk('dialog');dialog.id='backupDiff';dialog.setAttribute('aria-labelledby','backupDiffTitle');
+    const title=mk('h2','','匯入前先看差異');title.id='backupDiffTitle';dialog.append(title);
+    dialog.append(mk('p','',fileName));
+    const labels={a:'金額',t:'日期與時間',c:'大分類',s:'細項',p:'付款方式',f:'扣款來源',n:'備註'};
+    const formatDate=t=>ymd(new Date(t))+' '+new Date(t).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
+    const val=(field,value)=>field==='a'?fmt(value):field==='t'?formatDate(value):field==='c'?CATS[value][0]:value||'未填';
+    const line=row=>[formatDate(row.t),CATS[row.c][0],fmt(row.a),row.n].filter(Boolean).join(' · ');
+    const latest=rows=>rows.reduce((s,r)=>s==null||r.t>s?r.t:s,null);
+    const dateOrEmpty=d=>d==null?'沒有紀錄':ymd(new Date(d));
+    dialog.append(mk('p','','最新紀錄　目前：'+dateOrEmpty(latest([...current.values()]))+'｜備份：'+dateOrEmpty(latest([...incoming.values()]))));
+    dialog.append(mk('p','','相同 '+same+' 筆會略過，只在目前帳本的 '+keep.length+' 筆會保留。'));
+    const chosen=new Set();
+    const checkbox=(text,checked)=>{
+      const label=mk('label','import-choice'),input=mk('input');input.type='checkbox';input.checked=checked;
+      label.append(input,mk('span','',text));return [label,input];
+    };
+    const [addLabel,includeOnly]=checkbox('加入只在備份檔的 '+only.length+' 筆（先看清單，可能包含之前刪掉的紀錄）',only.length>0);
+    function list(title,entries,renderEntry){
+      if(!entries.length)return;
+      const details=mk('details'), body=mk('div','import-rows'), more=mk('button','option-button','顯示更多');
+      more.type='button';details.append(mk('summary','',title),body,more);
+      let count=0;
+      const step=()=>{
+        for(const r of entries.slice(count,count+25))body.append(renderEntry(r));
+        count+=25;more.hidden=count>=entries.length;
+      };
+      more.onclick=step;
+      details.addEventListener('toggle',()=>{if(details.open&&count===0)step()});
+      dialog.append(details);
+    }
+    if(only.length)dialog.append(addLabel);
+    list('只在備份檔（'+only.length+' 筆）',only,row=>mk('p','',line(row)));
+    list('同一筆有變更（'+changes.length+' 筆，預設保留目前）',changes,([old,row])=>{
+      const item=mk('div','import-row');
+      item.append(mk('b','',line(old)));
+      for(const field of Object.keys(labels)){
+        if(old[field]===row[field])continue;
+        const p=mk('p','');
+        p.append(mk('strong','',labels[field]),mk('span','','目前：'+val(field,old[field])),mk('span','','備份：'+val(field,row[field])));
+        item.append(p);
+      }
+      const [label,pick]=checkbox('採用備份這一筆',chosen.has(row.id));
+      item.append(label);
+      pick.onchange=()=>{if(pick.checked)chosen.add(row.id);else chosen.delete(row.id);refreshGate()};
+      return item;
     });
-    var ok=save()&&saveCus();render();settle();say(ok?'匯入完成，新增 '+add+' 筆':'備份未能儲存，請先保留原 JSON 並檢查同步狀態。');
-  }catch(e){say('這個檔案看起來不是雲朵記帳的備份')}
+    const [settingsLabel,includeSettings]=checkbox('一併帶入備份的自訂分類、付款方式與常用選項',!hasCurrentSettings&&!settingsSame);
+    if(!settingsSame)dialog.append(settingsLabel);
+    if(!only.length&&!changes.length&&settingsSame)dialog.append(mk('p','','沒有可匯入的差異。'));
+    const protector=mk('div','import-protect'), download=mk('button','option-button','下載匯入前的 JSON 備份');
+    download.type='button';const [readyLabel,ready]=checkbox('我已確認備份檔下載完成',false);
+    ready.disabled=true;protector.append(download,readyLabel);dialog.append(protector);
+    const msg=mk('p','import-message');msg.setAttribute('role','status');dialog.append(msg);
+    const actions=mk('div','import-actions'),cancel=mk('button','option-button','取消'),apply=mk('button','option-button','確認匯入');
+    cancel.type=apply.type='button';actions.append(cancel,apply);dialog.append(actions);
+    const needsBackup=()=>chosen.size>0||(!settingsSame&&includeSettings.checked&&hasCurrentSettings);
+    let downloadStarted=false;
+    function refreshGate(){
+      const guard=needsBackup();
+      protector.hidden=!guard;
+      apply.disabled=!(chosen.size||only.length&&includeOnly.checked||!settingsSame&&includeSettings.checked)||(guard&&(!downloadStarted||!ready.checked));
+    }
+    includeOnly.onchange=includeSettings.onchange=ready.onchange=refreshGate;
+    cancel.onclick=()=>dialog.close();
+    download.onclick=()=>{
+      try{
+        stillCurrent();
+        const name='雲朵記帳_匯入前_'+ymd(new Date())+'.json',a=mk('a');
+        const url=URL.createObjectURL(new Blob([backupText()],{type:'application/json'}));
+        a.href=url;a.download=name;document.body.append(a);
+        try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}
+        downloadStarted=true;ready.disabled=false;ready.checked=false;msg.textContent='請先到「下載」確認檔案已存好。';refreshGate();
+      }catch(error){msg.textContent=error.message;}
+    };
+    apply.onclick=()=>{
+      try{
+        if(apply.disabled)return;
+        stillCurrent();
+        const additions=includeOnly.checked?only:[];
+        const nextRecords=recs.map(row=>chosen.has(row.id)?incoming.get(row.id):row).concat(additions);
+        nextRecords.sort((a,b)=>a.t-b.t);
+        putImportedState(nextRecords,includeSettings.checked?merged:priorSettings,expected);
+        const replaced=chosen.size;
+        dialog.close();hideDet();render();settle();
+        say('匯入完成：新增 '+additions.length+' 筆，更新 '+replaced+' 筆。');
+      }catch(error){msg.textContent=error.message||'匯入未完成。';}
+    };
+    refreshGate();document.body.append(dialog);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    dialog.showModal();
+  }catch(error){say(error.message||'無法讀取備份檔。');}
 }
 function drawBackup(B){
   B.removeChild(B.firstChild);
@@ -727,12 +927,12 @@ function drawBackup(B){
   excel.onclick=function(){exportExcel(say)};
   fi.type='file';fi.accept='.json,application/json';fi.hidden=true;
   b1.onclick=function(){exportBackup(say)};b2.onclick=function(){fi.click()};
-  fi.onchange=function(){var f=fi.files[0],scope=window.cloudLedgerViewEpoch?.();if(!f)return;var rd=new FileReader();rd.onload=function(){if(scope!==window.cloudLedgerViewEpoch?.())return alert('帳本已切換，請重新選擇備份檔。');importBackup(String(rd.result),say)};rd.readAsText(f);fi.value=''};
+  fi.onchange=function(){var f=fi.files[0],scope=window.cloudLedgerViewEpoch?.();if(!f)return;var rd=new FileReader();rd.onload=function(){if(scope!==window.cloudLedgerViewEpoch?.())return alert('帳本已切換，請重新選擇備份檔。');importBackup(String(rd.result),say,f.name)};rd.readAsText(f);fi.value=''};
   n.dataset.cloudBackupCount='';
   var cloud=mk('button','bk','雲端同步');
   cloud.onclick=function(){window.openLedgerCloud?.()};
   B.appendChild(n);B.appendChild(cloud);B.appendChild(b1);B.appendChild(b2);B.appendChild(excel);B.appendChild(fi);
-  B.appendChild(mk('div','dh','匯入會把備份裡有、目前沒有的紀錄加進來，不會刪掉現有的。換手機時，先在舊手機下載備份檔，再到新手機匯入。'));
+  B.appendChild(mk('div','dh','匯入前會先顯示差異。現有紀錄不會刪除；同一筆內容不同，可以選擇要不要採用備份。'));
   B.appendChild(msg);
 }
 /* 細項與備註 */
