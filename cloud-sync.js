@@ -58,6 +58,7 @@
  }
  let uid=null, cache=null, onlineUser=null, auth=null, api=null, fs=null, db=null, loading=null, authKnown=false;
  let busy=false, timer, lastTry=0, issue='', collision=false, tabStale=false, freshRead=false, generation=0;
+  let stopCloudWatch=null,watchOwner=null,watchToken=0,announced=0,refreshAfter=0;
  const panel=ui('panel'),opener=ui('open');
  function repaint(){
   const title=uid?'雲端帳本':'本機帳本';
@@ -118,6 +119,7 @@
     onlineUser=u||null;freshRead=false;issue='';
     if(uid&&u?.uid!==uid)switchToGuest();
     repaint();
+    watchCloudHead();
     if(uid&&u?.uid===uid)schedule(100);
    },report);
   }).catch(e=>{loading=null;throw e});
@@ -171,6 +173,31 @@
    return rev;
   });
  }
+ function closeCloudWatch(){
+  watchToken++;watchOwner=null;announced=0;refreshAfter=0;
+  if(stopCloudWatch){stopCloudWatch();stopCloudWatch=null;}
+ }
+ function watchCloudHead(){
+  const id=uid;
+  if(!id||!db||!fs||onlineUser?.uid!==id||!navigator.onLine||document.hidden||collision||tabStale){
+   if(watchOwner)closeCloudWatch();
+   return;
+  }
+  if(watchOwner===id)return;
+  closeCloudWatch();watchOwner=id;
+  const token=watchToken;
+  stopCloudWatch=fs.onSnapshot(refs(id).head,{includeMetadataChanges:true},snapshot=>{
+   if(token!==watchToken||uid!==id||onlineUser?.uid!==id||snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+   try{
+    const v=version(snapshot)?.rev||0;
+    if(!cache||v<=cache.rev)return;
+    announced=Math.max(announced,v);
+    if(!busy&&!editing()&&!cache.dirty)schedule(120);
+   }catch(e){report(e);}
+  },()=>{
+   if(token===watchToken)closeCloudWatch(); // Existing full server pulls remain as fallback.
+  });
+ }
  function editing(){return Boolean(editDraft||buf||document.querySelector('#det input:focus')||
    document.getElementById('voice-dialog')?.open||document.getElementById('manage-options-dialog')?.open);}
  function schedule(ms=950){
@@ -217,15 +244,18 @@
   }finally{
    busy=false;repaint();
    if(isCurrent()&&!issue&&cache.dirty&&!collision&&!tabStale)schedule(450);
+   else if(isCurrent()&&!issue&&!editing()&&announced>cache.rev&&!collision&&!tabStale&&Date.now()>refreshAfter){
+    refreshAfter=Date.now()+3000;schedule(350);
+   }
   }
  }
- function markStale(){tabStale=true;freshRead=false;issue='另一個分頁已更新帳本。這個分頁不會覆寫，請重新整理。';repaint()}
+ function markStale(){closeCloudWatch();tabStale=true;freshRead=false;issue='另一個分頁已更新帳本。這個分頁不會覆寫，請重新整理。';repaint()}
  function activate(id,state){
   storage.setItem(activeKey,id);
-  uid=id;cache=state;generation++;collision=false;tabStale=false;issue='';freshRead=false;view(cache.data);
+  uid=id;cache=state;generation++;collision=false;tabStale=false;issue='';freshRead=false;view(cache.data);watchCloudHead();
  }
  function switchToGuest(remove=true){
-  if(remove)storage.removeItem(activeKey);uid=null;cache=null;generation++;collision=false;tabStale=false;freshRead=false;issue='';
+  closeCloudWatch();if(remove)storage.removeItem(activeKey);uid=null;cache=null;generation++;collision=false;tabStale=false;freshRead=false;issue='';
   view(guest());
  }
  function snapshotFromPage(){
@@ -327,10 +357,15 @@
   if(uid&&e.key===keyOf(uid)&&load(uid)?.stamp!==cache?.stamp)markStale();
   if(uid&&e.key===activeKey&&e.newValue!==uid)switchToGuest(false);
  });
- addEventListener('online',()=>{issue='';if(uid&&!authKnown)loadSDK().catch(report);schedule(120);repaint()});
- addEventListener('offline',()=>{freshRead=false;repaint()});
- addEventListener('focus',()=>{if(Date.now()-lastTry>8000)schedule(200)});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastTry>8000)schedule(200)});
+ addEventListener('online',()=>{issue='';if(uid&&!authKnown)loadSDK().catch(report);watchCloudHead();schedule(120);repaint()});
+ addEventListener('offline',()=>{closeCloudWatch();freshRead=false;repaint()});
+ addEventListener('focus',()=>{watchCloudHead();if(!busy&&Date.now()-lastTry>1200)schedule(150);});
+ document.addEventListener('visibilitychange',()=>{watchCloudHead();if(!document.hidden&&!busy)schedule(150);});
+ function pullAfterInput(){
+  if(!busy&&uid&&cache&&announced>cache.rev&&!editing()&&!cache.dirty&&!document.hidden&&!issue.startsWith('雲端尚無權限'))schedule(130);
+ }
+ document.addEventListener('click',()=>setTimeout(pullAfterInput,0),true);
+ document.addEventListener('focusout',()=>setTimeout(pullAfterInput,0),true);
  setInterval(()=>{if(!document.hidden&&Date.now()-lastTry>25000)sync()},30000);
  try{
   const selected=storage.getItem(activeKey);
