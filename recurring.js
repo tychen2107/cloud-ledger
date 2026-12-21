@@ -54,10 +54,10 @@ async function generate(){
  });}catch(e){const p=document.querySelector('.recurring-dialog [role=status]');if(p)p.textContent=e.message||'定期支出暫時無法處理。'}
  finally{working=false;}
 }
-const css=mk('style');css.textContent='.recurring-launch{display:block;margin:0 auto 9px}.recurring-launch[hidden]{display:none}.recurring-dialog .option-actions{flex-wrap:wrap}.recurring-dialog .option-item{display:block}.recurring-dialog .option-name{overflow-wrap:anywhere}.recurring-dialog{max-height:82dvh}';document.head.append(css);
-const panel=$('manage-open').parentElement, open=mk('button','option-button recurring-launch','定期支出');
+const css=mk('style');css.textContent='.recurring-launch{white-space:nowrap}.recurring-launch[hidden]{display:none}.recurring-dialog .option-actions{flex-wrap:wrap}.recurring-dialog .option-item{display:block}.recurring-dialog .option-name{overflow-wrap:anywhere}.recurring-dialog{max-height:82dvh}';document.head.append(css);
+const open=mk('button','option-button recurring-launch','定期支出');
 const expenseBtn=document.querySelector('.income-mode button');
-open.type='button';panel.after(open);open.onclick=manager;
+open.type='button';$('voice-open').before(open);open.onclick=manager;
 const estate=new MutationObserver(()=>{open.hidden=expenseBtn?.getAttribute('aria-pressed')!=='true'});
 if(expenseBtn)estate.observe(expenseBtn,{attributes:true,attributeFilter:['aria-pressed']});
 function manager(){
