@@ -5,7 +5,8 @@ const monthIndex=date=>date.getFullYear()*12+date.getMonth();
 const monthString=m=>Math.floor(m/12)+'-'+String(m%12+1).padStart(2,'0');
 const monthNumber=s=>{const m=/^(20\d{2})-(0[1-9]|1[0-2])$/.exec(s);return m?Number(m[1])*12+Number(m[2])-1:NaN};
 const dateFor=(m,day)=>new Date(Math.floor(m/12),m%12,Math.min(day,new Date(Math.floor(m/12),m%12+1,0).getDate()),12).getTime();
-const valid=x=>x&&typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id)&&typeof x.name==='string'&&x.name.length>0&&x.name.length<=40&&Number.isInteger(x.amount)&&x.amount>0&&x.amount<=99999999&&Number.isInteger(x.day)&&x.day>0&&x.day<=31&&Number.isInteger(x.category)&&x.category>=0&&x.category<CATS.length&&Number.isInteger(x.next)&&x.next>=24000&&x.next<25200&&typeof x.active==='boolean';
+const valid=x=>x&&typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id)&&typeof x.name==='string'&&x.name.length>0&&x.name.length<=40&&Number.isInteger(x.amount)&&x.amount>0&&x.amount<=99999999&&Number.isInteger(x.day)&&x.day>0&&x.day<=31&&Number.isInteger(x.category)&&x.category>=0&&x.category<CATS.length&&Number.isInteger(x.next)&&x.next>=24000&&x.next<25200&&typeof x.active==='boolean'&&(x.end==null||(Number.isInteger(x.end)&&x.end>=24000&&x.end<25200));
+const ended=rule=>rule.end!=null&&rule.next>rule.end;
 function read(k){const s=localStorage.getItem(k),v=s===null?[]:JSON.parse(s);if(!Array.isArray(v)||v.length>40||v.some(x=>!valid(x))||new Set(v.map(x=>x.id)).size!==v.length)throw Error('定期支出設定無法讀取，未變更資料。');return v}
 function write(k,rows){localStorage.setItem(k,JSON.stringify(rows))}
 function occurrenceId(template,month){
@@ -23,7 +24,7 @@ async function generate(){
   if(key()!==k||document.hidden||editDraft||document.querySelector('.recurring-dialog[open]'))return;
   if(who!=='guest'&&!window.cloudLedgerRecurringReady?.())return;
   const templates=read(k),today=new Date(),m=monthIndex(today);
-  if(!templates.some(rule=>rule.active&&rule.next<=m))return;
+  if(!templates.some(rule=>rule.active&&!ended(rule)&&rule.next<=m))return;
   const old=recs;
   if(who==='guest'){
    const stored=JSON.parse(localStorage.getItem(KEY)||'[]');
@@ -34,7 +35,7 @@ async function generate(){
   let changed=false;
   for(const rule of templates){
    if(!rule.active)continue;
-   while(rule.next<=m&&dateFor(rule.next,rule.day)<=endOfToday){
+   while(!ended(rule)&&rule.next<=m&&dateFor(rule.next,rule.day)<=endOfToday){
     const id=occurrenceId(rule.id,rule.next);
     if(!existing.has(id)){
      const record={id,a:rule.amount,c:rule.category,t:dateFor(rule.next,rule.day),s:null,p:null,f:null,n:rule.name};
@@ -78,21 +79,29 @@ function manager(){
   body.replaceChildren();msg.textContent='';const rules=read(k), editArea=mk('div'),list=mk('div','option-list');
   const plus=button('＋新增定期支出',()=>editor());plus.disabled=rules.length>=40;body.append(plus,editArea,list);
   function editor(rule){
-   const form=mk('form'), title=mk('input'), amount=mk('input'), day=mk('input'), start=mk('input'), cat=mk('select'), submit=mk('button','option-button on','儲存排程');
+   const form=mk('form'), title=mk('input'), amount=mk('input'), day=mk('input'), start=mk('input'), end=mk('input'), cat=mk('select'), submit=mk('button','option-button on','儲存排程');
    title.required=amount.required=day.required=start.required=true;title.maxLength=40;title.placeholder='例如：房租';title.value=rule?.name||'';
    amount.type=day.type='number';amount.inputMode=day.inputMode='numeric';amount.min=day.min='1';amount.max='99999999';day.max='31';amount.step=day.step='1';amount.value=rule?.amount||'';day.value=rule?.day||'';
    start.type='month';start.value=monthString(monthIndex(new Date())+1);start.min=monthString(monthIndex(new Date()));start.max='2099-12';
+   end.type='month';end.value=rule?.end==null?'':monthString(rule.end);end.min='2000-01';end.max='2099-12';
    for(const [i,c] of CATS.entries()){const o=mk('option','',c[0]);o.value=i;cat.append(o)}cat.value=rule?.category??5;
-   for(const [label,control] of [['名稱',title],['每月金額',amount],['每月幾號',day],['支出分類',cat],...(rule?[]:[['開始月份',start]])]){const l=mk('label','',label);l.append(control);form.append(l)}
-   form.append(mk('p','option-label','遇到沒有指定日期的月份，記在月底。'),submit,button('取消',()=>editArea.replaceChildren()));editArea.replaceChildren(form);title.focus();
-   form.onsubmit=e=>{e.preventDefault();const next={id:rule?.id||crypto.randomUUID(),name:title.value.trim(),amount:Number(amount.value),day:Number(day.value),category:Number(cat.value),next:rule?.next??monthNumber(start.value),active:rule?.active??true};
+   for(const [label,control] of [['名稱',title],['每月金額',amount],['每月幾號',day],['支出分類',cat],...(rule?[]:[['開始月份',start]]),['最後入帳月份（選填）',end]]){const l=mk('label','',label);l.append(control);form.append(l)}
+   form.append(button('清除期限',()=>{end.value='';end.focus()}),mk('p','option-label','最後一個月也會入帳；留空就不限期限。短月仍記在月底。'),submit,button('取消',()=>editArea.replaceChildren()));editArea.replaceChildren(form);title.focus();
+   form.onsubmit=e=>{e.preventDefault();
+    const endAt=end.value===''?null:monthNumber(end.value), current=monthIndex(new Date()), renewal=Boolean(rule&&ended(rule)&&(endAt==null||endAt>=current));
+    const next={id:rule?.id||crypto.randomUUID(),name:title.value.trim(),amount:Number(amount.value),day:Number(day.value),category:Number(cat.value),next:renewal?Math.max(rule.next,current):rule?.next??monthNumber(start.value),active:rule?.active??true,end:endAt};
+    if(!rule&&next.end!=null&&next.end<next.next){fail(Error('最後入帳月份不能早於開始月份。'));return}
     if(!valid(next)||(!rule&&next.next<monthIndex(new Date()))){fail(Error('請確認金額、日期和名稱。'));return}
     set(rules=>rule?rules.map(item=>item.id===rule.id?next:item):[...rules,next]);};
   }
   for(const rule of rules){
    const item=mk('div','option-item'), controls=mk('div','option-actions');
-   item.append(mk('div','option-name',rule.name+' · 每月 '+rule.day+' 日 · '+fmt(rule.amount)),mk('small','',rule.active?'下次入帳：'+ymd(new Date(dateFor(rule.next,rule.day))):'已暫停'),controls);
-   controls.append(button('修改排程',()=>editor(rule)),button(rule.active?'暫停':'恢復',()=>set(all=>all.map(r=>r.id===rule.id?{...r,active:!r.active,next:r.active?r.next:Math.max(r.next,monthIndex(new Date()))}:r))),button('刪除排程',()=>{if(confirm('只刪排程，保留已入帳的支出。確定刪除？'))set(all=>all.filter(r=>r.id!==rule.id));}));
+   const status=ended(rule)?'已到期':rule.active?'下次入帳：'+ymd(new Date(dateFor(rule.next,rule.day))):'已暫停';
+   item.append(mk('div','option-name',rule.name+' · 每月 '+rule.day+' 日 · '+fmt(rule.amount)),mk('small','',status+' · '+(rule.end==null?'無期限':'最後入帳：'+monthString(rule.end))),controls);
+   const pause=button(rule.active?'暫停':'恢復',()=>set(all=>all.map(r=>r.id===rule.id?{...r,active:!r.active,next:r.active?r.next:Math.max(r.next,monthIndex(new Date()))}:r)));
+   controls.append(button('修改排程',()=>editor(rule)));
+   if(!ended(rule))controls.append(pause);
+   controls.append(button('刪除排程',()=>{if(confirm('只刪排程，保留已入帳的支出。確定刪除？'))set(all=>all.filter(r=>r.id!==rule.id));}));
    list.append(item);
   }
  }
