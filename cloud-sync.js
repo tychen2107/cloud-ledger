@@ -68,10 +68,10 @@
   if(!status){
    status=busy?'處理中…':uid?(collision?'其他裝置也有修改，兩邊的資料都保留。':
     cache?.dirty?(navigator.onLine?'已存在本機，等待同步。':'離線中，已存在本機，連線後會補同步。'):
-    cache?.savedAt?(freshRead?'已同步：':'上次確認同步：')+new Date(cache.savedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):
+    cache?.savedAt?(freshRead?'生活支出已同步：':'生活支出上次確認同步：')+new Date(cache.savedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):
     '雲端帳本尚未完成第一次同步。'):onlineUser?'已登入，但仍在本機帳本。請按「開啟同步」。':'資料只在這個瀏覽器。登入不會自動上傳。';
   }
-  ui('badge').textContent=uid?(collision||tabStale?'☁ 請檢查':cache?.dirty?'☁ 待同步':freshRead?'☁ 已同步':'☁ 雲端帳本'):'☁ 本機帳本';
+  ui('badge').textContent=uid?(collision||tabStale?'☁ 請檢查':cache?.dirty||fullPending()||fullReady!==uid?'☁ 待同步':freshRead?'☁ 已同步':'☁ 雲端帳本'):'☁ 本機帳本';
   ui('title').textContent=title+' · 雲端同步';
   ui('identity').textContent=onlineUser?.email|| (uid?'離線使用已啟用的帳本':'尚未登入');
   ui('status').textContent=status;
@@ -86,6 +86,7 @@
   const n=document.querySelector('[data-cloud-backup-count]');if(n)n.textContent='目前共 '+recs.length+' 筆支出紀錄';
   window.cloudLedgerRefreshIncome?.();
   window.cloudLedgerCheckRecurring?.();
+  repaintFull();
  }
  function view(data){
   // A caller has already stored this snapshot or selected an existing profile.
@@ -204,6 +205,113 @@
  }
  function editing(){return Boolean(editDraft||buf||document.querySelector('#det input:focus')||
    document.getElementById('voice-dialog')?.open||document.getElementById('manage-options-dialog')?.open);}
+ // Keep the extension in a separate part: older expense clients only read and
+ // replace the numbered parts and the head; they never erase this document.
+ const fullKeys=id=>['cloud-ledger-income-v1:'+id,'cloud-ledger-recurring-v1:'+id];
+ const fullMeta=id=>prefix+'full-meta:'+id;
+ const fullRef=id=>fs.doc(db,dbPath,id,'parts','full-ledger-v1');
+ const normFull=o=>{
+  if(!o||!Object.hasOwn(o,'income')||!Object.hasOwn(o,'recurring')||!window.cloudLedgerNormalizeIncomeReplica||!window.cloudLedgerNormalizeRecurringReplica)
+   throw Error('完整同步還沒載入，請重新整理。');
+  return {income:window.cloudLedgerNormalizeIncomeReplica(o.income),recurring:window.cloudLedgerNormalizeRecurringReplica(o.recurring)};
+ };
+ function readFull(id){const [income,recurring]=fullKeys(id).map(k=>parse(k,null));return normFull({income,recurring})}
+ function writeFull(id,data,meta){
+  const pairs=fullKeys(id).map((k,i)=>[k,[data.income,data.recurring][i]]);
+  if(meta!==undefined)pairs.push([fullMeta(id),meta]);
+  const before=pairs.map(([k])=>storage.getItem(k));
+  let i=0;try{
+   for(const [k,v] of pairs){if(v===null)storage.removeItem(k);else storage.setItem(k,signature(v));i++}
+  }catch(e){
+   for(let j=i-1;j>=0;j--){try{if(before[j]===null)storage.removeItem(pairs[j][0]);else storage.setItem(pairs[j][0],before[j])}catch{}}
+   throw e;
+  }
+ }
+ const readFullMeta=id=>{const m=parse(fullMeta(id),null);if(!m)return null;if(!Number.isSafeInteger(m.rev)||m.rev<1)throw Error('本機同步版本有誤。');return {rev:m.rev,data:normFull(m.data)}};
+ const emptyFull=o=>o.income===null&&(!o.recurring||o.recurring.length===0);
+ const editingFull=()=>editing()||Boolean(document.querySelector('.income-dialog[open],#backupDiff[open]'));
+ let fullReady=null,fullConflict=null,fullIssue='',fullTime=0;
+ function resetFull(){fullReady=null;fullConflict=null;fullIssue='';fullTime=0}
+ function fullPending(){if(!uid)return false;try{const base=readFullMeta(uid),here=readFull(uid);return base?!same(base.data,here):!emptyFull(here)}catch{return true}}
+ function repaintFull(){
+  const p=ui('full-status'),button=ui('full-resolve');if(!p||!button)return;
+  p.hidden=!uid;button.hidden=!fullConflict||fullConflict.id!==uid;
+  button.disabled=busy;
+  p.textContent=fullIssue||(fullPending()?'收入、投資轉出與排程：已保存在本機，待同步。':fullReady===uid&&uid?'收入、投資轉出與排程：已同步。':'收入、投資轉出與排程：等待確認。');
+ }
+ function decodeFull(s){
+  if(!s.exists())return null;
+  const o=s.data();if(o.schema!==1||!Number.isSafeInteger(o.rev)||o.rev<1||typeof o.text!=='string'||o.text.length>800000)throw Error('雲端完整備份格式無法確認。');
+  return {rev:o.rev,data:normFull(JSON.parse(o.text))};
+ }
+ function updateFullView(){window.cloudLedgerRefreshIncome?.(true)}
+ async function syncFull(id,isCurrent){
+  if(fullConflict?.id===id)return;
+  try{
+   // A long-open browser also rechecks on its normal sync timer.
+   const here=readFull(id),base=readFullMeta(id);
+   const rawKeys=[...fullKeys(id),fullMeta(id)], before=rawKeys.map(k=>storage.getItem(k));
+   const guard=()=>isCurrent()&&!editingFull()&&rawKeys.every((k,i)=>storage.getItem(k)===before[i]);
+   let outcome;
+   const head=fullRef(id);
+   const initial=decodeFull(await fs.getDocFromServer(head));
+   if(!guard())return;
+   const decide=remote=>{
+    if(base&&(!remote||remote.rev<base.rev))return 'missing';
+    if(remote&&same(here,remote.data))return 'mark';
+    const changed=base?!same(here,base.data):!emptyFull(here);
+    const remoteChanged=remote&&(!base||remote.rev!==base.rev);
+    if(remoteChanged)return changed?'conflict':'pull';
+    if(remote||changed)return changed?'push':'mark';
+    return 'empty';
+   };
+   outcome=decide(initial);
+   if(outcome==='push'){
+    const encoded=signature(here);
+    if(new TextEncoder().encode(encoded).length>750000)throw Error('手動收支與排程超過雲端容量；請使用完整 JSON 備份。');
+    outcome=await fs.runTransaction(db,async tx=>{
+     const remote=decodeFull(await tx.get(head));
+     if(!guard())return {action:'skip'};
+     const action=decide(remote);
+     if(action!=='push')return {action,remote};
+     const next={rev:(remote?.rev||0)+1,data:here};
+     tx.set(head,{schema:1,rev:next.rev,text:encoded,updatedAt:fs.serverTimestamp()});
+     return {action:'mark',remote:next};
+    });
+   }else outcome={action:outcome,remote:initial};
+   if(!guard()||outcome.action==='skip')return;
+   if(outcome.action==='missing'){fullReady=null;fullIssue='找不到原有收入與排程備份，本機資料未改。';return}
+   if(outcome.action==='conflict'){
+    fullConflict={id,local:here,remote:outcome.remote};
+    fullIssue='收入或排程在其他裝置也有變更，先保留兩邊，請處理同步衝突。';fullReady=null;return;
+   }
+   if(outcome.action==='pull'){
+    writeFull(id,outcome.remote.data,outcome.remote);updateFullView();
+   }else if(outcome.action==='mark'&&outcome.remote){
+    if(!base||base.rev!==outcome.remote.rev)storage.setItem(fullMeta(id),signature(outcome.remote));
+   }
+   fullReady=id;fullTime=Date.now();fullIssue='';
+  }catch(e){
+   if(!isCurrent())return;
+   fullReady=null;
+   fullIssue=e?.code==='permission-denied'?'收入與排程未同步：Firebase 尚未允許存取。資料仍保留本機。':(e.message||'收入與排程未同步，稍後再試。');
+  }
+ }
+ window.cloudLedgerRequestFullSync=()=>{if(uid&&onlineUser?.uid===uid&&!busy&&!fullConflict)schedule(650)};
+ ui('full-resolve').onclick=async()=>{
+  const c=fullConflict;
+  if(!c||busy||uid!==c.id||onlineUser?.uid!==c.id||editingFull())return;
+  try{
+   if(!same(readFull(uid),c.local)){fullConflict=null;schedule(50);return}
+   if(!confirm('下載這台裝置的完整備份，再切換到雲端的收入與排程？支出不會變更。'))return;
+   exportBackup(()=>{});
+   if(!confirm('確認完整備份已下載。是否改用雲端的收入和排程？未同步的本機資料可從剛下載的檔案帶回。'))return;
+   if(!same(readFull(uid),c.local))throw Error('本機帳本已變更。請重新同步。');
+   writeFull(uid,c.remote.data,c.remote);
+   fullConflict=null;fullReady=null;fullIssue='';updateFullView();schedule(50);
+  }catch(e){fullIssue=e.message||'沒有切換，請再試一次。';repaintFull()}
+ };
+
  function schedule(ms=950){
   clearTimeout(timer);
   if(uid&&!collision&&!tabStale)timer=setTimeout(sync,ms);
@@ -233,6 +341,7 @@
     }
     freshRead=Boolean(peek.head);
    }
+   if(isCurrent()&&freshRead&&!cache.dirty&&!editingFull())await syncFull(id,isCurrent);
   }catch(e){
    if(!isCurrent())return;
    if(e.code==='ledger-conflict'){
@@ -256,10 +365,10 @@
  function markStale(){closeCloudWatch();tabStale=true;freshRead=false;issue='另一個分頁已更新帳本。這個分頁不會覆寫，請重新整理。';repaint()}
  function activate(id,state){
   storage.setItem(activeKey,id);
-  uid=id;cache=state;generation++;collision=false;tabStale=false;issue='';freshRead=false;view(cache.data);watchCloudHead();
+  resetFull();uid=id;cache=state;generation++;collision=false;tabStale=false;issue='';freshRead=false;view(cache.data);watchCloudHead();
  }
  function switchToGuest(remove=true){
-  closeCloudWatch();if(remove)storage.removeItem(activeKey);uid=null;cache=null;generation++;collision=false;tabStale=false;freshRead=false;issue='';
+  closeCloudWatch();resetFull();if(remove)storage.removeItem(activeKey);uid=null;cache=null;generation++;collision=false;tabStale=false;freshRead=false;issue='';
   view(guest());
  }
  function snapshotFromPage(){
@@ -278,7 +387,7 @@
   }catch(e){report(e);return false}
  }
  window.cloudLedgerSave=snapshotFromPage;
- window.cloudLedgerRecurringReady=()=>!uid||Boolean(authKnown&&onlineUser?.uid===uid&&cache?.stamp&&freshRead&&!busy&&!collision&&!tabStale&&!cache.dirty);
+ window.cloudLedgerRecurringReady=()=>!uid||Boolean(authKnown&&onlineUser?.uid===uid&&cache?.stamp&&freshRead&&!busy&&!collision&&!tabStale&&!cache.dirty&&fullReady===uid&&Date.now()-fullTime<5000);
 
  window.cloudLedgerViewEpoch=()=>generation;
  window.cloudLedgerRecentBackup=()=>uid&&cache?.savedAt||0;
@@ -318,7 +427,9 @@
     state={data:found.data,rev:found.head.rev,dirty:false,savedAt:Date.now(),stamp:crypto.randomUUID()};
     storage.setItem(keyOf(id),signature(state));
    }else{
-    if(has(device)&&!confirm('把這台裝置的 '+device.recs.length+' 筆紀錄和記帳選項複製到這個 Google 帳號？原本的本機訪客帳本會保留。'))return;
+    const additional=readFull('guest'), hasExtras=Boolean(additional.income||additional.recurring?.length);
+    if((has(device)||hasExtras)&&!confirm('把本機支出、手動收入、投資轉出、記帳選項及定期排程複製到這個 Google 帳號？原本的訪客帳本會保留。'))return;
+    if(hasExtras&&!fullKeys(id).some(k=>storage.getItem(k)!==null))writeFull(id,additional);
     state={data:device,rev:0,dirty:true,savedAt:0,stamp:crypto.randomUUID()};
     storage.setItem(keyOf(id),signature(state));
    }
@@ -329,7 +440,7 @@
  ui('now').onclick=()=>{clearTimeout(timer);if(!navigator.onLine){issue='目前離線，資料仍保存在本機。';repaint()}else sync()};
  ui('logout').onclick=async()=>{
   if(busy)return;
-  if(cache?.dirty&&!confirm('有變更還沒同步，登出後會留在這台裝置。下次用同一個帳號再繼續。確定登出？'))return;
+  if((cache?.dirty||fullPending())&&!confirm('有變更還沒同步，登出後會留在這台裝置。下次用同一個帳號再繼續。確定登出？'))return;
   busy=true;issue='';repaint();
   try{
    if(auth)await api.signOut(auth);

@@ -247,12 +247,14 @@ body[data-quick] .k{padding:6px 0}
 <dialog id="cloud-ledger-panel" aria-labelledby="cloud-ledger-title">
  <div class="ph"><b id="cloud-ledger-title">雲端同步</b><button id="cloud-ledger-close" type="button" aria-label="關閉雲端同步">×</button></div>
  <p id="cloud-ledger-identity"></p><p id="cloud-ledger-status" role="status"></p>
+ <p id="cloud-ledger-full-status" class="option-label" role="status" hidden></p>
  <p class="option-label">開啟同步後，離線也能記帳。App 連上網路時會補同步，換裝置前請確認顯示「已同步」。</p>
  <div class="cloud-sync-actions">
   <button class="bk" type="button" id="cloud-ledger-login">使用 Google 登入</button>
   <button class="bk" type="button" id="cloud-ledger-enable" hidden>開啟同步</button>
   <button class="bk" type="button" id="cloud-ledger-now" hidden>立即同步</button>
   <button class="bk" type="button" id="cloud-ledger-resolve" hidden>處理同步衝突</button>
+  <button class="bk" type="button" id="cloud-ledger-full-resolve" hidden>處理收入與排程同步衝突</button>
   <button class="bk" type="button" id="cloud-ledger-recover" hidden>下載上次復原檔</button>
   <button class="bk" type="button" id="cloud-ledger-reload" hidden>重新整理</button>
   <button class="bk" type="button" id="cloud-ledger-logout" hidden>登出並回本機帳本</button>
@@ -685,9 +687,13 @@ var LBK=0;try{LBK=+localStorage.getItem('cloud-ledger-lastbk')||0}catch(e){}
 function bkDue(){if(!recs.length)return false;var b=Math.max(LBK,window.cloudLedgerRecentBackup?.()||0)||recs.reduce(function(m,r){return Math.min(m,r.t)},Infinity);return Date.now()-b>30*864e5}
 function markDot(){var e=$('sbtn');if(e)e.className='sbtn'+(bkDue()?' due':'')}
 /* 備份與匯入 */
-function backupText(){return JSON.stringify({app:'cloud-ledger',v:1,exported:new Date().toISOString(),recs:recs,subs:CUS,pays:PAYC,options:optionSettings},null,1)}
+function backupText(){
+  if(!window.cloudLedgerIncomeBackup||!window.cloudLedgerRecurringBackup)throw Error('完整備份功能還沒載入，請重新開啟雲朵後再試。');
+  return JSON.stringify({app:'cloud-ledger',v:2,exported:new Date().toISOString(),recs,subs:CUS,pays:PAYC,options:optionSettings,income:window.cloudLedgerIncomeBackup(),recurring:window.cloudLedgerRecurringBackup()},null,1);
+}
 function exportBackup(say){
-  var d=new Date(),name='cloud-ledger-'+d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2)+'.json',txt=backupText();
+  var d=new Date(),name='cloud-ledger-'+d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2)+'.json',txt;
+  try{txt=backupText()}catch(error){say(error.message||'無法產生完整備份。');return}
   function done(){LBK=Date.now();try{localStorage.setItem('cloud-ledger-lastbk',String(LBK))}catch(e){}markDot();say('已產生備份檔 '+name)}
   function plain(){try{var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},800);done()}catch(e){say('無法下載')}}
   if(window.claude&&window.claude.use){window.claude.use('downloads').then(function(dl){
@@ -795,8 +801,13 @@ function importBackup(t,say,fileName='備份 JSON'){
   if(editDraft||buf){say('請先完成或取消目前的記帳編輯，再匯入備份。');return;}
   try{
     const o=JSON.parse(t);
-    if(!o||o.app!=='cloud-ledger'||o.v!=null&&o.v!==1||!Array.isArray(o.recs))
+    if(!o||o.app!=='cloud-ledger'||o.v!=null&&![1,2].includes(o.v)||!Array.isArray(o.recs))
       throw Error('這個檔案看起來不是雲朵記帳的備份。');
+    let income=null,recurring=null;
+    if(o.v===2){
+      if(!window.cloudLedgerPlanIncomeRestore||!window.cloudLedgerPlanRecurringRestore)throw Error('完整還原功能還沒載入，請重新開啟雲朵後再試。');
+      try{income=window.cloudLedgerPlanIncomeRestore(o.income);recurring=window.cloudLedgerPlanRecurringRestore(o.recurring)}catch(e){throw Error(e.message||'手動收支或排程格式不正確，沒有匯入任何資料。')}
+    }
     const incoming=new Map(), current=new Map(recs.map(row=>[row.id,backupRecord(row)]));
     for(const raw of o.recs){
       const row=backupRecord(raw);
@@ -871,7 +882,11 @@ function importBackup(t,say,fileName='備份 JSON'){
     });
     const [settingsLabel,includeSettings]=checkbox('一併帶入備份的自訂分類、付款方式與常用選項',!hasCurrentSettings&&!settingsSame);
     if(!settingsSame)dialog.append(settingsLabel);
-    if(!only.length&&!changes.length&&settingsSame)dialog.append(mk('p','','沒有可匯入的差異。'));
+    const [incomeLabel,includeIncome]=checkbox('加入 '+(income?.added.length||0)+' 筆手動收支、'+(income?.addedCats||0)+' 個收入分類（原有資料保留）',true);
+    const [recurringLabel,includeRecurring]=checkbox('加入 '+(recurring?.added.length||0)+' 個定期支出排程（保留原狀態，到期項目會補記）',true);
+    if(income?.changed)dialog.append(incomeLabel);
+    if(recurring?.changed)dialog.append(recurringLabel);
+    if(!only.length&&!changes.length&&settingsSame&&!income?.changed&&!recurring?.changed)dialog.append(mk('p','','沒有可匯入的差異。'));
     const protector=mk('div','import-protect'), download=mk('button','option-button','下載匯入前的 JSON 備份');
     download.type='button';const [readyLabel,ready]=checkbox('我已確認備份檔下載完成',false);
     ready.disabled=true;protector.append(download,readyLabel);dialog.append(protector);
@@ -879,13 +894,14 @@ function importBackup(t,say,fileName='備份 JSON'){
     const actions=mk('div','import-actions'),cancel=mk('button','option-button','取消'),apply=mk('button','option-button','確認匯入');
     cancel.type=apply.type='button';actions.append(cancel,apply);dialog.append(actions);
     const needsBackup=()=>chosen.size>0||(!settingsSame&&includeSettings.checked&&hasCurrentSettings);
+    const checkedPlans=()=>[includeIncome.checked?income:null,includeRecurring.checked?recurring:null].filter(p=>p?.changed);
     let downloadStarted=false;
     function refreshGate(){
       const guard=needsBackup();
       protector.hidden=!guard;
-      apply.disabled=!(chosen.size||only.length&&includeOnly.checked||!settingsSame&&includeSettings.checked)||(guard&&(!downloadStarted||!ready.checked));
+      apply.disabled=!(chosen.size||only.length&&includeOnly.checked||!settingsSame&&includeSettings.checked||checkedPlans().length)||(guard&&(!downloadStarted||!ready.checked));
     }
-    includeOnly.onchange=includeSettings.onchange=ready.onchange=refreshGate;
+    includeOnly.onchange=includeSettings.onchange=includeIncome.onchange=includeRecurring.onchange=ready.onchange=refreshGate;
     cancel.onclick=()=>dialog.close();
     download.onclick=()=>{
       try{
@@ -904,10 +920,20 @@ function importBackup(t,say,fileName='備份 JSON'){
         const additions=includeOnly.checked?only:[];
         const nextRecords=recs.map(row=>chosen.has(row.id)?incoming.get(row.id):row).concat(additions);
         nextRecords.sort((a,b)=>a.t-b.t);
-        putImportedState(nextRecords,includeSettings.checked?merged:priorSettings,expected);
+        const plans=checkedPlans(),written=[];
+        for(const plan of plans)plan.guard();
+        try{
+          for(const plan of plans){plan.write();written.push(plan)}
+          if(additions.length||chosen.size||!settingsSame&&includeSettings.checked)
+            putImportedState(nextRecords,includeSettings.checked?merged:priorSettings,expected);
+        }catch(error){
+          for(const plan of written.reverse())plan.rollback();
+          throw error;
+        }
         const replaced=chosen.size;
         dialog.close();hideDet();render();settle();
-        say('匯入完成：新增 '+additions.length+' 筆，更新 '+replaced+' 筆。');
+        const addedIncome=plans.includes(income)?income.added.length:0, addedSchedules=plans.includes(recurring)?recurring.added.length:0;
+        say('匯入完成：支出新增 '+additions.length+' 筆、更新 '+replaced+' 筆'+(o.v===2?'；手動收支新增 '+addedIncome+' 筆、排程新增 '+addedSchedules+' 個':'')+'。');
       }catch(error){msg.textContent=error.message||'匯入未完成。';}
     };
     refreshGate();document.body.append(dialog);
@@ -919,17 +945,17 @@ function drawBackup(B){
   B.removeChild(B.firstChild);
   var n=mk('div','big','目前共 '+recs.length+' 筆紀錄'),msg=mk('div','empty-note','');
   function say(t){msg.textContent=t;n.textContent='目前共 '+recs.length+' 筆紀錄'}
-  var b1=mk('button','bk','下載備份檔（JSON）'),b2=mk('button','bk','匯入備份檔'),fi=mk('input');
+  var b1=mk('button','bk','一鍵完整備份（JSON）'),b2=mk('button','bk','匯入備份檔'),fi=mk('input');
   var excel=mk('button','bk','匯出 Excel（.xlsx）');
   excel.onclick=function(){exportExcel(say)};
   fi.type='file';fi.accept='.json,application/json';fi.hidden=true;
   b1.onclick=function(){exportBackup(say)};b2.onclick=function(){fi.click()};
-  fi.onchange=function(){var f=fi.files[0],scope=window.cloudLedgerViewEpoch?.();if(!f)return;var rd=new FileReader();rd.onload=function(){if(scope!==window.cloudLedgerViewEpoch?.())return alert('帳本已切換，請重新選擇備份檔。');importBackup(String(rd.result),say,f.name)};rd.readAsText(f);fi.value=''};
+  fi.onchange=function(){var f=fi.files[0],scope=window.cloudLedgerViewEpoch?.();if(!f)return;if(f.size>25e6){say('備份檔太大，無法安全讀取。');fi.value='';return}var rd=new FileReader();rd.onload=function(){if(scope!==window.cloudLedgerViewEpoch?.())return alert('帳本已切換，請重新選擇備份檔。');importBackup(String(rd.result),say,f.name)};rd.readAsText(f);fi.value=''};
   n.dataset.cloudBackupCount='';
   var cloud=mk('button','bk','雲端同步');
   cloud.onclick=function(){window.openLedgerCloud?.()};
   B.appendChild(n);B.appendChild(cloud);B.appendChild(b1);B.appendChild(b2);B.appendChild(excel);B.appendChild(fi);
-  B.appendChild(mk('div','dh','匯入前會先顯示差異。現有紀錄不會刪除；同一筆內容不同，可以選擇要不要採用備份。'));
+  B.appendChild(mk('div','dh','完整備份包含支出、手動收入、投資轉出、自訂選項與定期排程。股息由股股帶入，不重複備份。匯入前會先顯示差異，保留現有紀錄。'));
   B.appendChild(msg);
 }
 /* 細項與備註 */

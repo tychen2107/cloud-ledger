@@ -5,7 +5,7 @@ const scope=()=>window.cloudLedgerIncomeScope?.()||'guest';
 const key=()=> 'cloud-ledger-income-v1:'+scope();
 const id=()=>window.cloudLedgerDividendIdentity?.()||null;
 const get=k=>{try{return localStorage.getItem(k)}catch{return null}};
-const put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v);return true}catch{return false}};
+const put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,v);window.cloudLedgerRequestFullSync?.();return true}catch{return false}};
 const parse=s=>{try{return JSON.parse(s)}catch{return null}};
 const isDate=s=>{
  if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
@@ -169,13 +169,19 @@ function breakdown(list){
  }return panel;
 }
 function download(name,blob){const a=mk('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}}
-function settings(body){
- const el=mk('div','income-link'), link=mk('button','option-button',linked()?'取消連結股息':'連結股股有錢賺'), info=mk('p','option-label'), msg=mk('p','option-label');
- const exportBtn=mk('button','option-button','備份手動收支'), importBtn=mk('button','option-button','還原手動收支'), f=mk('input');f.type='file';f.accept='.json,application/json';f.hidden=true;
- exportBtn.onclick=()=>download('雲朵記帳_手動收支_'+ymd(new Date())+'.json',new Blob([JSON.stringify({app:'cloud-ledger-income',version:2,rows:records(),categories:catalogue()})],{type:'application/json'}));
- importBtn.onclick=()=>f.click();f.onchange=async()=>{
-  const file=f.files?.[0], k=key(), snap=get(k);f.value='';if(!file)return;
-  try{if(file.size>6e6)throw Error();const x=parse(await file.text());if(!x||x.app!=='cloud-ledger-income'||![1,2].includes(x.version)||!Array.isArray(x.rows)||x.rows.length>20000||x.rows.some(r=>!valid(r))||new Set(x.rows.map(r=>r.id)).size!==x.rows.length)throw Error();
+window.cloudLedgerNormalizeIncomeReplica=raw=>{
+ if(raw===null)return null;
+ if(!Array.isArray(raw)||raw.length>20001)throw Error('雲端收入格式無法確認。');
+ const sent=raw.filter(x=>x?.kind==='income-categories-v1');if(sent.length>1)throw Error('收入分類格式有誤。');
+ const categories=sent.length?sent[0].categories:defaultCats;
+ if(!Array.isArray(categories)||categories.length>120||categories.some(c=>!catRow(c))||!categories.some(c=>!c.hidden)||new Set(categories.map(c=>c.k)).size!==categories.length||new Set(categories.map(c=>c.label)).size!==categories.length)throw Error('雲端收入分類格式無法確認。');
+ const rows=raw.filter(x=>x?.kind!=='income-categories-v1');
+ if(rows.some(x=>!valid(x)||x.cat!==investment&&!categories.some(c=>c.k===x.cat))||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('雲端手動收支格式無法確認。');
+ return [{kind:'income-categories-v1',categories:categories.map(({k,label,hidden})=>({k,label,hidden}))},...rows.map(({id,a,cat,date,note})=>({id,a,cat,date,note}))];
+};
+const incomeBackup=()=>({app:'cloud-ledger-income',version:2,rows:records(),categories:catalogue()});
+function planIncome(x){
+ if(!x||x.app!=='cloud-ledger-income'||![1,2].includes(x.version)||!Array.isArray(x.rows)||x.rows.length>20000||x.rows.some(r=>!valid(r))||new Set(x.rows.map(r=>r.id)).size!==x.rows.length)throw Error();
   if(x.version===2&&(!Array.isArray(x.categories)||x.categories.length>120||x.categories.some(c=>!catRow(c))||!x.categories.some(c=>!c.hidden)||new Set(x.categories.map(c=>c.k)).size!==x.categories.length||new Set(x.categories.map(c=>c.label)).size!==x.categories.length))throw Error();
   const sources=x.version===1?defaultCats.filter(c=>x.rows.some(r=>r.cat===c.k)):x.categories;
   if(x.rows.some(r=>r.cat!==investment&&!sources.some(c=>c.k===r.cat)))throw Error();
@@ -184,16 +190,31 @@ function settings(body){
   if(next.length>120)throw Error();
   const added=x.rows.filter(r=>!ids.has(r.id)).map(({id,a,cat,date,note})=>({id,a,cat:cat===investment?cat:remap.get(cat),date,note}));
   const addedCats=next.length-before.length;
+ const k=key(),snap=get(k);
+ return {added,addedCats,changed:Boolean(added.length||addedCats),guard(){if(key()!==k||get(k)!==snap)throw Error('手動收支已變更，請重新比較。')},
+   write(){if(!saveBook([...old,...added],next,k))throw Error('無法儲存手動收支。')},
+   rollback(){if(!put(k,snap))throw Error('無法自動回復本機收支。') }};
+}
+window.cloudLedgerIncomeBackup=incomeBackup;
+window.cloudLedgerPlanIncomeRestore=planIncome;
+function settings(body){
+ const el=mk('div','income-link'), link=mk('button','option-button',linked()?'取消連結股息':'連結股股有錢賺'), info=mk('p','option-label'), msg=mk('p','option-label');
+ const exportBtn=mk('button','option-button','備份手動收支'), importBtn=mk('button','option-button','還原手動收支'), f=mk('input');f.type='file';f.accept='.json,application/json';f.hidden=true;
+ exportBtn.onclick=()=>download('雲朵記帳_手動收支_'+ymd(new Date())+'.json',new Blob([JSON.stringify(incomeBackup())],{type:'application/json'}));
+ importBtn.onclick=()=>f.click();f.onchange=async()=>{
+  const file=f.files?.[0], k=key(), snap=get(k);f.value='';if(!file)return;
+  try{if(file.size>6e6)throw Error();const x=parse(await file.text());const plan=planIncome(x);
+  const {added,addedCats}=plan; 
   if(!added.length&&!addedCats){msg.textContent='沒有可新增的紀錄或分類，原資料都保留。';return}
   if(!confirm('新增 '+added.length+' 筆紀錄、'+addedCats+' 個分類？原有資料不覆蓋。'))return;
-  if(key()!==k||snap!==get(k)||!saveBook([...old,...added],next,k))throw Error();
+  if(key()!==k||snap!==get(k))throw Error();plan.guard();plan.write();
   refresh(true);
   }catch{msg.textContent='備份無法匯入，原紀錄已保留。'}
  };
  link.disabled=!id();
  info.textContent=!id()?'請用相同 Google 帳號登入兩個 App，並啟用雲朵的雲端帳本。':!linked()?'連結後會在同一個瀏覽器自動顯示已入帳股息，不會另存第二筆。':dividends()===null?'請在同一瀏覽器開啟並解鎖股股有錢賺，以相同 Google 帳號登入，在股股設定同意帶入雲朵。':'已帶入 '+dividends().length+' 筆已確認的股息；金額以股股為準。';
  link.onclick=()=>{const uid=id();if(!uid)return;const old=linked();if(!put(grant+uid,old?null:'1')){msg.textContent='連結設定沒有儲存成功。';return}if(old)put(prefix+uid,null);refresh(true)};
- el.append(mk('div','dh','收入備份與股息連結'),mk('p','option-label','手動收入與投資轉出暫存在這個瀏覽器，不隨生活支出同步。換裝置前請另外備份。'),exportBtn,importBtn,f,link,info,msg);body.append(el);
+ const oldTools=mk('details');oldTools.append(mk('summary','','單獨備份／還原手動收支'),exportBtn,importBtn,f);el.append(mk('div','dh','股息連結'),link,info,oldTools,msg);body.append(el);
 }
 const baseDraw=drawSheet;
 drawSheet=()=>{

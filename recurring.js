@@ -8,7 +8,7 @@ const dateFor=(m,day)=>new Date(Math.floor(m/12),m%12,Math.min(day,new Date(Math
 const valid=x=>x&&typeof x.id==='string'&&/^[a-f0-9-]{36}$/.test(x.id)&&typeof x.name==='string'&&x.name.length>0&&x.name.length<=40&&Number.isInteger(x.amount)&&x.amount>0&&x.amount<=99999999&&Number.isInteger(x.day)&&x.day>0&&x.day<=31&&Number.isInteger(x.category)&&x.category>=0&&x.category<CATS.length&&Number.isInteger(x.next)&&x.next>=24000&&x.next<25200&&typeof x.active==='boolean'&&(x.end==null||(Number.isInteger(x.end)&&x.end>=24000&&x.end<25200));
 const ended=rule=>rule.end!=null&&rule.next>rule.end;
 function read(k){const s=localStorage.getItem(k),v=s===null?[]:JSON.parse(s);if(!Array.isArray(v)||v.length>40||v.some(x=>!valid(x))||new Set(v.map(x=>x.id)).size!==v.length)throw Error('定期支出設定無法讀取，未變更資料。');return v}
-function write(k,rows){localStorage.setItem(k,JSON.stringify(rows))}
+function write(k,rows){localStorage.setItem(k,JSON.stringify(rows));window.cloudLedgerRequestFullSync?.()}
 function occurrenceId(template,month){
  let n=0xCBF29CE484222325n;
  for(const c of template+':'+month)n=BigInt.asUintN(64,(n^BigInt(c.charCodeAt(0)))*0x100000001B3n);
@@ -17,11 +17,11 @@ function occurrenceId(template,month){
 const locked=(k,job)=>navigator.locks?.request ? navigator.locks.request(k,job):Promise.resolve().then(job);
 let working=false;
 async function generate(){
- if(working||document.hidden||editDraft||document.querySelector('.recurring-dialog[open]'))return;
+ if(working||document.hidden||editDraft||document.querySelector('.recurring-dialog[open],#backupDiff[open]'))return;
  working=true;
  const k=key(), who=scope();
  try{await locked(k,()=>{
-  if(key()!==k||document.hidden||editDraft||document.querySelector('.recurring-dialog[open]'))return;
+  if(key()!==k||document.hidden||editDraft||document.querySelector('.recurring-dialog[open],#backupDiff[open]'))return;
   if(who!=='guest'&&!window.cloudLedgerRecurringReady?.())return;
   const templates=read(k),today=new Date(),m=monthIndex(today);
   if(!templates.some(rule=>rule.active&&!ended(rule)&&rule.next<=m))return;
@@ -66,7 +66,7 @@ function manager(){
  const d=mk('dialog','income-dialog recurring-dialog'), h=mk('h2','','定期支出'), body=mk('div'), msg=mk('p','option-label');
  h.id='recurring-title';d.setAttribute('aria-labelledby',h.id);msg.setAttribute('role','status');
  const button=(text,fn)=>{const b=mk('button','option-button',text);b.type='button';b.onclick=fn;return b};
- d.append(h,mk('p','option-label','每月到期後，開啟雲朵就會補記。當月金額可在支出明細修改，不影響下個月。排程只存在這個瀏覽器，已入帳的支出照原本方式同步。'),body,msg,button('關閉',()=>d.close()));
+ d.append(h,mk('p','option-label','每月到期後，開啟雲朵就會補記。當月金額可在支出明細修改，不影響下個月。已開啟雲端同步的帳本，排程會一併同步。'),body,msg,button('關閉',()=>d.close()));
  const k=key();let snap=localStorage.getItem(k);
  const fail=e=>{msg.textContent=e.message||'沒有儲存成功，原資料已保留。'};
  async function set(update){
@@ -107,6 +107,20 @@ function manager(){
  }
  d.addEventListener('close',()=>{d.remove();generate()},{once:true});document.body.append(d);try{draw()}catch(e){fail(e)}d.showModal();
 }
+window.cloudLedgerNormalizeRecurringReplica=raw=>{
+ if(raw===null)return null;
+ if(!Array.isArray(raw)||raw.length>40||raw.some(x=>!valid(x))||new Set(raw.map(x=>x.id)).size!==raw.length)throw Error('雲端定期排程格式無法確認。');
+ return raw.map(({id,name,amount,day,category,next,active,end})=>({id,name,amount,day,category,next,active,end:end??null}));
+};
+window.cloudLedgerRecurringBackup=()=>read(key());
+window.cloudLedgerPlanRecurringRestore=rows=>{
+ if(!Array.isArray(rows)||rows.length>40||rows.some(x=>!valid(x))||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('備份的定期排程格式不正確。');
+ const k=key(),snap=localStorage.getItem(k),old=read(k),ids=new Set(old.map(x=>x.id));
+ const added=rows.filter(x=>!ids.has(x.id)).map(({id,name,amount,day,category,next,active,end})=>({id,name,amount,day,category,next,active,end:end??null}));
+ if(old.length+added.length>40)throw Error('合併後定期排程超過 40 個。');
+ return {added,changed:Boolean(added.length),guard(){if(key()!==k||localStorage.getItem(k)!==snap)throw Error('定期排程已變更，請重新比較。')},
+ write(){write(k,[...old,...added])},rollback(){if(snap===null)localStorage.removeItem(k);else localStorage.setItem(k,snap)}};
+};
 window.cloudLedgerCheckRecurring=generate;
 addEventListener('focus',generate);document.addEventListener('visibilitychange',generate);addEventListener('online',generate);
 setInterval(generate,15000);setTimeout(generate,200);
