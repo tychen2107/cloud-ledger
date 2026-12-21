@@ -41,7 +41,7 @@ const incoming=()=>[...records(),...(dividends()||[])];
 const money=n=>Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(Number(n.toFixed(2)));
 const style=mk('style');style.textContent='.income-mode{display:flex;justify-content:center;gap:8px;margin:5px 0 9px}.income-mode .chip{min-width:65px}.income-balance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px 4px;border:1px solid #e8decf;border-radius:14px;background:#faf8f1;text-align:center;margin-bottom:9px}.income-balance div{min-width:0;overflow-wrap:anywhere}.income-balance small,.income-balance b{display:block}.income-balance div:first-child b,.income-green{color:#4d7563}.income-dialog{width:min(380px,calc(100% - 26px));box-sizing:border-box;border:1px solid #e8decf;border-radius:18px;background:#fffdf8;color:inherit;padding:17px}.income-dialog label{display:grid;gap:4px;margin:8px 0}.income-dialog input,.income-dialog select{font:inherit;color:inherit;border:1px solid #e8decf;border-radius:10px;padding:7px;width:100%;box-sizing:border-box;background:#fffefb}.income-row button{margin-left:5px}.income-link{margin-top:10px;padding:8px;border:1px solid #e8decf;border-radius:14px}';document.head.append(style);
 const extraStyle=mk('style');extraStyle.textContent='.income-breakdown{margin:10px 0;padding:9px 11px;border:1px solid #dde6ed;border-radius:14px;background:#f7fafc}.income-breakdown h3{margin:0 0 4px;font-size:1em;color:#36566a}.income-src-row{display:grid;grid-template-columns:10px 1fr auto;gap:7px;align-items:center;padding:4px 0}.income-src-row span:nth-child(2){overflow-wrap:anywhere}.income-dot{width:8px;height:8px;border-radius:50%}.investment-summary{color:#805124;background:#f6e9d7;padding:5px;border-radius:8px}.income-category-manager{max-height:82dvh;overscroll-behavior:contain}.income-category-manager .option-item{display:block}.income-category-manager .option-actions{flex-wrap:wrap}.income-category-actions{margin:4px 0 8px;text-align:center}.income-category-actions[hidden]{display:none}';document.head.append(extraStyle);
-const ctl=mk('div','income-mode'), exp=mk('button','chip','支出'), inc=mk('button','chip','收入'), inv=mk('button','chip','投資轉出'), add=mk('button','option-button','填寫收入');
+const ctl=mk('div','income-mode'), exp=mk('button','chip','支出'), inc=mk('button','chip','收入'), inv=mk('button','chip','投資轉出'), add=mk('button','cat investment-quick','記一筆投資轉出');
 exp.type=inc.type=inv.type=add.type='button';ctl.append(exp,inc,inv);$('cats').before(ctl);$('cats').after(add);
 const expenseTools=$('manage-open').parentElement, incomeTools=mk('div','income-category-actions'), manage=mk('button','option-button','管理收入分類');
 manage.type='button';manage.onclick=()=>categoryManager();incomeTools.append(manage);expenseTools.before(incomeTools);
@@ -90,12 +90,34 @@ function categoryManager(){
  }
  draw();document.body.append(d);d.showModal();
 }
+const incomeGrid=mk('div','cats income-categories'), incomeAlert=mk('p','option-label');
+incomeGrid.setAttribute('aria-label','收入分類');incomeAlert.setAttribute('role','status');incomeAlert.hidden=true;
+$('cats').after(incomeGrid,incomeAlert);
+const incomeCSS=mk('style');incomeCSS.textContent='.income-categories[hidden],.investment-quick[hidden]{display:none}.investment-quick{width:100%;min-height:46px;margin-bottom:9px;background:#f6e9d7;color:#805124}.income-quick-summary.investment-confirm{background:#f6e9d7;color:#805124}.income-categories .cat{padding:7px 4px;min-height:64px;overflow-wrap:anywhere}.income-categories .cat svg{width:36px;height:36px}.income-quick-summary{padding:9px 11px;border-radius:12px;background:#eef5f7;color:#36566a;font-weight:700;overflow-wrap:anywhere}';document.head.append(incomeCSS);
+const incomeColors=['#dcebf2','#f1e3ec','#e2eee2','#eee6f5','#f4e9d9','#f3e1dd'];
+const incomePictures=['M13 15h22v19H13z M17 19h14v4H17z M18 29h12','M24 13v11l7 4 M36 24a12 12 0 1 1-24 0 12 12 0 0 1 24 0Z','M15 17h18v14H15z M18 26l4-4 3 2 5-5','M24 13l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z','M12 21h24v13H12z M19 21v-6h10v6 M12 26h24','M13 19h22v14H13z M13 19l11 8 11-8'];
+let drawnCatalogue='';
+function openQuick(category){
+ const amount=Number(buf);
+ if(!amount){incomeAlert.textContent='先用下方鍵盤輸入金額';incomeAlert.hidden=false;return}
+ incomeAlert.hidden=true;editor(null,category===investment,{amount,category});
+}
+function drawIncomeChoices(){
+ const list=catalogue().filter(c=>!c.hidden), signature=JSON.stringify(list);if(signature===drawnCatalogue)return;drawnCatalogue=signature;
+ incomeGrid.replaceChildren();
+ for(const [i,c] of list.entries()){
+  const b=mk('button','cat'), symbol=cats.indexOf(c.k);b.type='button';
+  b.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="'+incomeColors[i%incomeColors.length]+'"/><path d="'+(incomePictures[symbol]||'M24 15v18 M15 24h18')+'" fill="none" stroke="#6b5a4e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  b.append(document.createTextNode(c.label));b.onclick=()=>openQuick(c.k);incomeGrid.append(b);
+ }
+}
+$('keys').addEventListener('click',()=>{if(buf)incomeAlert.hidden=true});
 function mode(next){currentMode=next;for(const [b,v] of [[exp,'expense'],[inc,'income'],[inv,'investment']]){b.classList.toggle('on',v===next);b.setAttribute('aria-pressed',String(v===next))}
- $('cats').style.display=next==='expense'?'':'none';expenseTools.style.display=next==='expense'?'':'none';incomeTools.hidden=next!=='income';add.hidden=next==='expense';add.textContent=next==='investment'?'填寫投資轉出':'填寫收入'}
+ $('cats').style.display=next==='expense'?'':'none';expenseTools.style.display=next==='expense'?'':'none';incomeTools.hidden=next!=='income';incomeGrid.hidden=next!=='income';incomeAlert.hidden=true;add.hidden=next!=='investment';if(next==='income')drawIncomeChoices()}
 function select(next){if(editDraft&&next!=='expense'){$('edit-status').textContent='請先完成這筆修改';return}if(next!=='expense')hideDet();mode(next)}
 exp.onclick=()=>select('expense');inc.onclick=()=>select('income');inv.onclick=()=>select('investment');
-add.onclick=()=>editor(null,currentMode==='investment');window.cloudLedgerUseExpense=()=>mode('expense');mode('expense');
-function editor(record,asInvestment=record?.cat===investment){
+add.onclick=()=>openQuick(investment);window.cloudLedgerUseExpense=()=>mode('expense');mode('expense');
+function editor(record,asInvestment=record?.cat===investment,quick=null){
  if(document.querySelector('.income-dialog[open]'))return;
  const k=key(), snapshot=get(k);
  const d=mk('dialog','income-dialog'), form=mk('form'), amt=mk('input'), date=mk('input'), pick=mk('select'), note=mk('input'), msg=mk('p','option-label');
@@ -106,13 +128,14 @@ function editor(record,asInvestment=record?.cat===investment){
  if(asInvestment){const o=mk('option','',investment);o.value=investment;pick.append(o)}
  else {const available=catalogue().filter(r=>!r.hidden||r.k===record?.cat);if(record&&!available.some(r=>r.k===record.cat))available.push({k:record.cat,label:catLabel(record.cat)});for(const c of available){const o=mk('option','',c.label+(c.hidden?'（已停用）':''));o.value=c.k;pick.append(o)}}
  if(record)pick.value=record.cat;
- for(const [name,el] of [['金額',amt],...(asInvestment?[]:[['分類',pick]]),['日期',date],['備註（選填）',note]]){const l=mk('label','',name);l.append(el);form.append(l)}
+ if(quick)form.append(mk('p','income-quick-summary'+(asInvestment?' investment-confirm':''),catLabel(quick.category)+' · $'+money(quick.amount)));
+ for(const [name,el] of [...(quick?[]:[['金額',amt],...(asInvestment?[]:[['分類',pick]])]),['日期',date],['備註（選填）',note]]){const l=mk('label','',name);l.append(el);form.append(l)}
  const buttons=mk('div','option-actions'), cancel=mk('button','option-button','取消'), saveBtn=mk('button','option-button on',asInvestment?'儲存投資轉出':'儲存收入');
  cancel.type='button';cancel.onclick=()=>d.close();saveBtn.type='submit';buttons.append(cancel,saveBtn);msg.setAttribute('role','status');if(asInvestment)form.append(mk('p','option-label','只記從生活帳戶撥出去的錢，不計入生活支出。'));form.append(msg,buttons);d.append(title,form);document.body.append(d);
  d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();
  form.onsubmit=e=>{e.preventDefault();if(key()!==k||get(k)!==snapshot){msg.textContent='帳本已變動，請關閉後重試。';return}
  const old=records();let n=record?.id;if(!n)do{n=newLedgerId()}while(old.some(r=>r.id===n));
- const next={id:n,a:Number(amt.value),cat:pick.value,date:date.value,note:note.value.trim()};
+ const next={id:n,a:quick?.amount??Number(amt.value),cat:quick?.category??pick.value,date:date.value,note:note.value.trim()};
  if(!valid(next)||(!asInvestment&&next.cat!==record?.cat&&!catalogue().some(r=>r.k===next.cat&&!r.hidden))){msg.textContent='請確認日期及金額。';return}
  if(!saveBook(record?old.map(r=>r.id===n?next:r):old.concat(next),catalogue(),k)){msg.textContent='沒有儲存成功，原紀錄已保留。';return}
  d.close();if(!record){buf='';showAmt()}refresh(true);settle(asInvestment?'投資轉出記好了':'收入記好了')};
@@ -192,7 +215,7 @@ exportExcel=say=>{try{const rows=[['日期','金額','大分類','細項','付�
  const data=[...recs.map(r=>[ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.f,r.n,'支出','']),...incoming().map(r=>[r.date,r.a,catLabel(r.cat),'','','',r.note,r.cat===investment?'投資轉出':'收入',r.source==='gugu'?'股股有錢賺':'手動'])];
  rows.push(...data.sort((a,b)=>a[0].localeCompare(b[0])));download('雲朵記帳_明細_'+ymd(new Date())+'.xlsx',makeLedgerWorkbook(rows));say('已產生 Excel 明細。');
  }catch{say('無法匯出 Excel，請再試一次')}};
-let previous;function refresh(force=false){const who=id(),snap=JSON.stringify([key(),get(key()),who,linked(),who?get(prefix+who):null]);if(!force&&snap===previous)return;previous=snap;render();if(!$('sheet').hidden&&!document.querySelector('.income-dialog[open]'))drawSheet()}
+let previous;function refresh(force=false){const who=id(),snap=JSON.stringify([key(),get(key()),who,linked(),who?get(prefix+who):null]);if(!force&&snap===previous)return;previous=snap;if(currentMode==='income')drawIncomeChoices();render();if(!$('sheet').hidden&&!document.querySelector('.income-dialog[open]'))drawSheet()}
 window.cloudLedgerRefreshIncome=refresh;
 addEventListener('storage',e=>{if(!e.key||e.key.startsWith(prefix)||e.key.startsWith(grant)||e.key===key())refresh()});
 addEventListener('focus',()=>refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
