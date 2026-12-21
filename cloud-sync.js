@@ -85,6 +85,7 @@
   for(const name of ['login','enable','now','resolve','logout'])ui(name).disabled=busy;
   const n=document.querySelector('[data-cloud-backup-count]');if(n)n.textContent='目前共 '+recs.length+' 筆支出紀錄';
   window.cloudLedgerRefreshIncome?.();
+  window.cloudLedgerCheckRecurring?.();
  }
  function view(data){
   // A caller has already stored this snapshot or selected an existing profile.
@@ -277,6 +278,8 @@
   }catch(e){report(e);return false}
  }
  window.cloudLedgerSave=snapshotFromPage;
+ window.cloudLedgerRecurringReady=()=>!uid||Boolean(authKnown&&onlineUser?.uid===uid&&cache?.stamp&&freshRead&&!busy&&!collision&&!tabStale&&!cache.dirty);
+
  window.cloudLedgerViewEpoch=()=>generation;
  window.cloudLedgerRecentBackup=()=>uid&&cache?.savedAt||0;
  function jsonDownload(data,name){
