@@ -57,6 +57,8 @@
   return {...state,data:validate(state.data)};
  }
  let uid=null, cache=null, onlineUser=null, auth=null, api=null, fs=null, db=null, loading=null, authKnown=false;
+ window.cloudLedgerIncomeScope=()=>uid;
+ window.cloudLedgerDividendIdentity=()=>{const google=onlineUser?.providerData?.find(p=>p.providerId==='google.com');return authKnown&&uid&&onlineUser?.uid===uid&&onlineUser?.emailVerified===true&&typeof google?.uid==='string'&&/^\d{1,80}$/.test(google.uid)?google.uid:null};
  let busy=false, timer, lastTry=0, issue='', collision=false, tabStale=false, freshRead=false, generation=0;
   let stopCloudWatch=null,watchOwner=null,watchToken=0,announced=0,refreshAfter=0;
  const panel=ui('panel'),opener=ui('open');
@@ -81,7 +83,8 @@
   ui('recover').hidden=!uid||!storage.getItem(prefix+'recovery:'+uid);
   ui('logout').hidden=!(onlineUser||uid);
   for(const name of ['login','enable','now','resolve','logout'])ui(name).disabled=busy;
-  const n=document.querySelector('[data-cloud-backup-count]');if(n)n.textContent='目前共 '+recs.length+' 筆紀錄';
+  const n=document.querySelector('[data-cloud-backup-count]');if(n)n.textContent='目前共 '+recs.length+' 筆支出紀錄';
+  window.cloudLedgerRefreshIncome?.();
  }
  function view(data){
   // A caller has already stored this snapshot or selected an existing profile.

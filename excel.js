@@ -45,6 +45,8 @@ function zipWorkbook(files){
 }
 
 function makeLedgerWorkbook(rows){
+  const width=Math.max(7,...rows.slice(0,1).map(r=>r.length));
+  const lastColumn=String.fromCharCode(64+Math.min(26,width));
   const escapeXml=value=>String(value??'').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g,'')
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
   const body=rows.map((row,i)=>{
@@ -63,6 +65,6 @@ function makeLedgerWorkbook(rows){
     '_rels/.rels':'<Relationships xmlns="'+packageNS+'"><Relationship Id="rId1" Type="'+documentNS+'/officeDocument" Target="xl/workbook.xml"/></Relationships>',
     'xl/workbook.xml':'<workbook xmlns="'+sheetNS+'" xmlns:r="'+documentNS+'"><sheets><sheet name="記帳明細" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/_rels/workbook.xml.rels':'<Relationships xmlns="'+packageNS+'"><Relationship Id="rId1" Type="'+documentNS+'/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-    'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+sheetNS+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="6" width="18" customWidth="1"/><col min="7" max="7" width="34" customWidth="1"/></cols><sheetData>'+body+'</sheetData><autoFilter ref="A1:G'+rows.length+'"/></worksheet>'
+    'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+sheetNS+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="6" width="18" customWidth="1"/><col min="7" max="7" width="34" customWidth="1"/></cols><sheetData>'+body+'</sheetData><autoFilter ref="A1:'+lastColumn+rows.length+'"/></worksheet>'
   });
 }

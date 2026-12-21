@@ -360,6 +360,7 @@ function render(){markDot();
   });
 }
 function startEdit(r){
+  window.cloudLedgerUseExpense?.();
   clearTimeout(baseTimer);
   editId=r.id;editDraft=Object.assign({},r);buf=String(r.a);fresh=true;
   $('edit-status').textContent='';
@@ -641,15 +642,15 @@ function drawSheet(){
   var mrs=recs.filter(function(r){var d=new Date(r.t);return d.getFullYear()===S.y&&d.getMonth()===S.m});
   if(S.mode==='stats'){
     var tot=0,per=[0,0,0,0,0,0];mrs.forEach(function(r){tot+=r.a;per[r.c]+=r.a});
-    B.appendChild(mk('div','big','共 '+fmt(tot)+'，'+mrs.length+' 筆'));
+    B.appendChild(mk('div','big','支出 '+fmt(tot)+'，'+mrs.length+' 筆'));
     var top=0;per.forEach(function(v,i){if(v>per[top])top=i});
     if(tot>0)B.appendChild(mk('div','toprow','花最多的是「'+CATS[top][0]+'」，'+fmt(per[top])+'（'+Math.round(per[top]/tot*100)+'%）。點下面分類看明細'));
     var mx=Math.max.apply(null,per.concat([1]));
     per.map(function(v,i){return [i,v]}).filter(function(p){return p[1]>0}).sort(function(a,b){return b[1]-a[1]}).forEach(function(p){B.appendChild(statRow(p[0],CATS[p[0]][0]+'　'+Math.round(p[1]/tot*100)+'%',p[1],mx,BAR[p[0]],function(){S.mode='detail';S.cat=p[0];drawSheet()}))});
-    if(!mrs.length)B.appendChild(mk('div','empty-note','這個月還沒有紀錄'));
+    if(!mrs.length)B.appendChild(mk('div','empty-note','這個月還沒有支出紀錄'));
     drawPaymentTotals(B,mrs,'p','付款方式','#73a497');
     drawPaymentTotals(B,mrs,'f','扣款來源','#a08369');
-    B.appendChild(mk('div','dh','各月份（點一下切換）'));
+    B.appendChild(mk('div','dh','各月支出（點一下切換）'));
     var mm={};recs.forEach(function(r){var d=new Date(r.t),k=d.getFullYear()*12+d.getMonth();mm[k]=(mm[k]||0)+r.a});
     var ks=Object.keys(mm).map(Number).sort(function(a,b){return b-a}),m2=Math.max.apply(null,ks.map(function(k){return mm[k]}).concat([1]));
     ks.forEach(function(k){var y=Math.floor(k/12),m=k%12;B.appendChild(statRow(null,y+' 年 '+(m+1)+' 月',mm[k],m2,'#858b98',function(){S.y=y;S.m=m;drawSheet()}))});
@@ -665,7 +666,7 @@ function drawSheet(){
   B.appendChild(drawPaymentFilters(mrs,filters));
   var rs=mrs.filter(function(r){return (S.cat===null||r.c===S.cat)&&(!S.today||sameDay(new Date(r.t),n))&&matchesPaymentFilters(r,filters)}).sort(function(a,b){return b.t-a.t});
   var sum=0;rs.forEach(function(r){sum+=r.a});
-  B.appendChild(mk('div','big',rs.length+' 筆，共 '+fmt(sum)));
+  B.appendChild(mk('div','big',rs.length+' 筆支出，共 '+fmt(sum)));
   if(S.cat!==null&&rs.length){var sb={};rs.forEach(function(r){var k=r.s||'未分細項';sb[k]=(sb[k]||0)+r.a});B.appendChild(mk('div','toprow',Object.keys(sb).sort(function(a,b){return sb[b]-sb[a]}).map(function(k){return k+' '+fmt(sb[k])}).join('　')))}
   if(!rs.length)B.appendChild(mk('div','empty-note','沒有符合的紀錄'));
   var last='';rs.forEach(function(r){var d=new Date(r.t),k=(d.getMonth()+1)+'/'+d.getDate()+' 週'+'日一二三四五六'.charAt(d.getDay());if(k!==last){last=k;B.appendChild(mk('div','dh',k))}B.appendChild(sheetRow(r))});
@@ -1087,6 +1088,7 @@ $('dclr').onclick=function(){pickDate=null;syncChip();settle('改回今天了')}
 hideDet();showAmt();render();syncChip();settle(bkDue()?'已經超過一個月沒備份了，點我到備份頁存一份吧':null);
 $('say').onclick=function(){if(bkDue())openSheet('backup')};
 </script>
+<script src="income.js"></script>
 <script src="voice.js"></script>
 <script src="cloud-sync.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
