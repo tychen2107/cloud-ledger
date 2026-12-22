@@ -15,7 +15,7 @@ const defaultCats=cats.map(k=>({k,label:k,hidden:false}));
 const reserved=['股息','股利',investment,'支出','收入'];
 const goodName=n=>typeof n==='string'&&n===n.trim()&&n.length>0&&n.length<=24&&!/[\u0000-\u001f]/.test(n)&&!reserved.includes(n);
 const goodKey=k=>cats.includes(k)||(typeof k==='string'&&/^custom:[a-f0-9-]{36}$/.test(k));
-const catRow=r=>r&&goodKey(r.k)&&goodName(r.label)&&typeof r.hidden==='boolean';
+const catRow=r=>r&&goodKey(r.k)&&goodName(r.label)&&typeof r.hidden==='boolean'&&(r.icon===undefined||isIcon(r.icon));
 const valid=r=>r&&Number.isSafeInteger(r.id)&&r.id>0&&isDate(r.date)&&Number.isSafeInteger(r.a)&&r.a>0&&r.a<=99999999&&(goodKey(r.cat)||r.cat===investment)&&typeof r.note==='string'&&r.note.length<=80;
 const rawBook=()=>{const x=parse(get(key()));return Array.isArray(x)?x:[]};
 const records=()=>rawBook().filter(valid);
@@ -63,9 +63,13 @@ function categoryManager(){
   const area=mk('div');const listBody=mk('div','option-list');
   function edit(item){
    area.replaceChildren();const f=mk('form'), l=mk('label','',item?'修改分類名稱':'新分類名稱'),input=mk('input'),save=mk('button','option-button on','儲存分類');
-   input.value=item?.label||'';input.required=true;input.maxLength=24;save.type='submit';l.append(input);f.append(l,save,button('取消',()=>area.replaceChildren()));area.append(f);input.focus();
+   input.value=item?.label||'';input.required=true;input.maxLength=24;save.type='submit';l.append(input);const iconsLabel=mk('label','','小圖案'), icons=mk('select'),preview=mk('div','income-icon-preview');
+   const first=mk('option','','預設圖案');first.value='';icons.append(first);
+   for(const [k,name] of Object.entries(iconOptions)){const o=mk('option','',name);o.value=k;icons.append(o)}
+   icons.value=item?.icon||'';const drawPreview=()=>preview.innerHTML=incomeArt(icons.value||defaultIcon[item?.k]||'other');icons.onchange=drawPreview;drawPreview();
+   iconsLabel.append(icons);f.append(l,iconsLabel,preview,save,button('取消',()=>area.replaceChildren()));area.append(f);input.focus();
    f.onsubmit=e=>{e.preventDefault();const label=input.value.trim();if(!goodName(label)||list.some(r=>r.k!==item?.k&&r.label===label)){status.textContent='請輸入不重複、非保留的分類名稱。';return}
-    commit(rows,item?list.map(r=>r.k===item.k?{...r,label}:r):[...list,{k:'custom:'+crypto.randomUUID(),label,hidden:false}]);};
+    const update=(k,hidden)=>({k,label,hidden,...(isIcon(icons.value)?{icon:icons.value}:{})});commit(rows,item?list.map(r=>r.k===item.k?update(r.k,r.hidden):r):[...list,update('custom:'+crypto.randomUUID(),false)]);};
   }
   const add=button('＋新增分類',()=>edit());add.disabled=list.length>=80;
   body.append(add,area,listBody);
@@ -85,7 +89,7 @@ function categoryManager(){
     f.onsubmit=e=>{e.preventDefault();const dest=next.find(r=>r.k===select.value&&!r.hidden);if(dest&&confirm('將 '+affected.length+' 筆移到「'+dest.label+'」並刪除「'+item.label+'」？'))commit(rows.map(r=>r.cat===item.k?{...r,cat:dest.k}:r),next)};
    });
    del.disabled=!item.hidden&&list.filter(r=>!r.hidden).length===1;
-   controls.append(button('改名',()=>edit(item)),up,down,stop,del);line.append(mk('div','option-name',item.label+(item.hidden?'（已停用）':'')),controls);listBody.append(line);
+   controls.append(button('改名',()=>edit(item)),up,down,stop,del);line.append(iconText(mk('div','option-name income-art-label'),iconChoice(item.k),item.label+(item.hidden?'（已停用）':'')),controls);listBody.append(line);
   }
  }
  draw();document.body.append(d);d.showModal();
@@ -93,9 +97,23 @@ function categoryManager(){
 const incomeGrid=mk('div','cats income-categories'), incomeAlert=mk('p','option-label');
 incomeGrid.setAttribute('aria-label','收入分類');incomeAlert.setAttribute('role','status');incomeAlert.hidden=true;
 $('cats').after(incomeGrid,incomeAlert);
-const incomeCSS=mk('style');incomeCSS.textContent='.income-categories[hidden],.investment-quick[hidden]{display:none}.investment-quick{width:100%;min-height:46px;margin-bottom:9px;background:#f6e9d7;color:#805124}.income-quick-summary.investment-confirm{background:#f6e9d7;color:#805124}.income-categories .cat{padding:7px 4px;min-height:64px;overflow-wrap:anywhere}.income-categories .cat svg{width:36px;height:36px}.income-quick-summary{padding:9px 11px;border-radius:12px;background:#eef5f7;color:#36566a;font-weight:700;overflow-wrap:anywhere}';document.head.append(incomeCSS);
-const incomeColors=['#dcebf2','#f1e3ec','#e2eee2','#eee6f5','#f4e9d9','#f3e1dd'];
-const incomePictures=['M13 15h22v19H13z M17 19h14v4H17z M18 29h12','M24 13v11l7 4 M36 24a12 12 0 1 1-24 0 12 12 0 0 1 24 0Z','M15 17h18v14H15z M18 26l4-4 3 2 5-5','M24 13l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z','M12 21h24v13H12z M19 21v-6h10v6 M12 26h24','M13 19h22v14H13z M13 19l11 8 11-8'];
+const incomeCSS=mk('style');incomeCSS.textContent='.income-categories[hidden],.investment-quick[hidden]{display:none}.investment-quick{width:100%;min-height:46px;margin-bottom:9px;background:#f6e9d7;color:#805124}.income-quick-summary.investment-confirm{background:#f6e9d7;color:#805124}.income-categories .cat{padding:7px 4px;min-height:64px;overflow-wrap:anywhere}.income-categories .cat svg,.investment-quick svg{width:54px;height:54px}body[data-quick] .income-categories .cat svg,body[data-quick] .investment-quick svg{width:36px;height:36px}.investment-quick{display:flex;align-items:center;justify-content:center;gap:9px;min-height:64px;padding:5px 8px}.investment-quick svg{margin:0}.income-art-label{display:flex;align-items:center;gap:7px}.income-art-label svg{width:30px;height:30px;flex:none}.income-icon-preview svg{width:38px;height:38px}.income-quick-summary{padding:9px 11px;border-radius:12px;background:#eef5f7;color:#36566a;font-weight:700;overflow-wrap:anywhere}';document.head.append(incomeCSS);
+ const iconArt={
+ salary:['#d7e9f1','<rect x="7" y="17" width="34" height="23" rx="6" fill="#e8f4f8" stroke="#b8d7e6"/><path d="M9 20l12 9q3 2 6 0l12-9M9 36l9-8m21 8-9-8" fill="none" stroke="#b8d7e6"/><path d="M18 18c-4-1-3-6 1-6 0-5 7-6 9-1 5-1 7 5 3 7z" fill="#fffdf7" stroke="#c9dfe4"/>'],
+ overtime:['#eae0f3','<path d="M34 5c-4 5-1 11 5 11-7 5-13-5-5-11Z" fill="#f9e0a6" stroke="#e8c98a" stroke-width="1.4"/><path d="M21 25v16m-8 0h18" fill="none" stroke="#c4acca" stroke-width="2.6"/><path d="M16 15h11l7 13H9Z" fill="#fbdca7" stroke="#e7c58d"/><path d="M14 31l-2 4m16-4 2 4" stroke="#efd5a4" stroke-width="1.5"/>'],
+ interest:['#dbead9','<path d="M12 22h24l-2 17q-1 4-5 4H19q-4 0-5-4z" fill="#e4f4e8" stroke="#b9d6bf"/><rect x="12" y="19" width="24" height="5" rx="2.5" fill="#f5e2b6" stroke="#e2cc9f"/><path d="M24 19v-9m0 5c-9 0-11-4-9-8 5 0 8 2 9 8Zm0 1c0-6 4-10 10-10 0 5-4 9-10 10Z" fill="#c4ddb6" stroke="#a9c5a1" stroke-width="1.7"/><circle cx="24" cy="33" r="4.8" fill="#f7dda1" stroke="#dfc27d" stroke-width="1.4"/><path d="M24 31v4" stroke="#dcbd78" stroke-width="1.3"/>'],
+ bonus:['#f4e4bb','<rect x="10" y="22" width="28" height="18" rx="4" fill="#fce7ba" stroke="#e8cd98"/><rect x="8" y="17" width="32" height="8" rx="3" fill="#fff1cd" stroke="#e8cd98"/><path d="M24 39V17m0 0c-4-12-15-9-10-3q3 3 10 3Zm0 0c4-12 15-9 10-3q-3 3-10 3Z" fill="none" stroke="#dfaf9f" stroke-width="2.5"/>'],
+ sidejob:['#e0dcf0','<path d="M17 16v-4q0-2 3-2h8q3 0 3 2v4" fill="none" stroke="#bdaccd" stroke-width="2.5"/><rect x="8" y="15" width="32" height="24" rx="6" fill="#ebe4f4" stroke="#cdbedb"/><path d="M8 25q16 9 32 0" fill="none" stroke="#cdbedb"/><rect x="21" y="26" width="6" height="6" rx="2" fill="#ffe9af" stroke="#dfc990" stroke-width="1.4"/>'],
+ other:['#f3dfdd','<path d="M14 17h20l5 20q0 5-5 5H14q-5 0-5-5z" fill="#f7e1de" stroke="#e7c1bd"/><path d="M14 17h20M17 16 14 9q5-3 10 0 5-3 10 0l-3 7" fill="#f9ece5" stroke="#e7c1bd"/><path d="M24 35c-9-5-5-11 0-7 5-4 9 2 0 7Z" fill="#eabbb9"/>'],
+ dividend:['#dfead1','<path d="M24 27v13m-7 1h14" stroke="#cfb08c" stroke-width="3" fill="none"/><path d="M13 31c-10 0-10-13-2-16-1-8 9-12 13-6 6-6 13-1 13 5 9 3 8 15 0 17Z" fill="#d7eacb" stroke="#b3d2a7"/><circle cx="15" cy="23" r="4" fill="#ffe3a6" stroke="#e5ca89" stroke-width="1.3"/><circle cx="32" cy="22" r="4" fill="#ffe3a6" stroke="#e5ca89" stroke-width="1.3"/><circle cx="24" cy="14" r="3.5" fill="#ffe3a6" stroke="#e5ca89" stroke-width="1.3"/>'],
+ transfer:['#f4dfcc','<path d="M4 25q0-3 4-4l13-2q3 0 3 4v12q0 3-3 3H8q-4 0-4-3z" fill="#e1eef1" stroke="#b6d0d8"/><path d="M10 26h14" fill="none" stroke="#b6d0d8"/><path d="M11 16Q23 3 34 16m-6 0 6 1 1-5" fill="none" stroke="#d2b38d" stroke-width="1.7"/><circle cx="23" cy="12" r="4" fill="#ffe5a6" stroke="#dfc085" stroke-width="1.4"/><path d="M28 27h17v11q0 3-3 3H31q-3 0-3-3z" fill="#f9e3c9" stroke="#e2c3a3"/><rect x="26" y="24" width="21" height="5" rx="2" fill="#fff0d8" stroke="#e2c3a3" stroke-width="1.5"/><path d="M35 33h4" stroke="#d1a982" stroke-width="1.5"/>']
+};
+const defaultIcon=Object.freeze({'薪水':'salary','加班費':'overtime','利息':'interest','獎金':'bonus','兼職':'sidejob','其他收入':'other','股息':'dividend',[investment]:'transfer'});
+const iconOptions=Object.freeze({salary:'雲朵信封',overtime:'月亮桌燈',interest:'發芽存錢罐',bonus:'緞帶禮盒',sidejob:'小提包',other:'愛心荷包'});
+const isIcon=k=>typeof k==='string'&&Object.hasOwn(iconOptions,k);
+const iconChoice=(k)=>catalogue().find(r=>r.k===k)?.icon||defaultIcon[k]||'other';
+function incomeArt(k){const [t,b]=iconArt[k]||iconArt.other;return '<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><ellipse cx="26" cy="27" rx="22" ry="20" fill="'+t+'" opacity=".5"/><g stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+b+'</g></svg>'}
+function iconText(el,k,label){el.innerHTML=incomeArt(k);el.append(mk('span','',label));return el}
 let drawnCatalogue='';
 function openQuick(category){
  const amount=Number(buf);
@@ -106,16 +124,16 @@ function drawIncomeChoices(){
  const list=catalogue().filter(c=>!c.hidden), signature=JSON.stringify(list);if(signature===drawnCatalogue)return;drawnCatalogue=signature;
  incomeGrid.replaceChildren();
  for(const [i,c] of list.entries()){
-  const b=mk('button','cat'), symbol=cats.indexOf(c.k);b.type='button';
-  b.innerHTML='<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="'+incomeColors[i%incomeColors.length]+'"/><path d="'+(incomePictures[symbol]||'M24 15v18 M15 24h18')+'" fill="none" stroke="#6b5a4e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  b.append(document.createTextNode(c.label));b.onclick=()=>openQuick(c.k);incomeGrid.append(b);
+  const b=mk('button','cat');b.type='button';
+  iconText(b,iconChoice(c.k),c.label);b.onclick=()=>openQuick(c.k);incomeGrid.append(b);
  }
 }
 $('keys').addEventListener('click',()=>{if(buf)incomeAlert.hidden=true});
 function mode(next){currentMode=next;for(const [b,v] of [[exp,'expense'],[inc,'income'],[inv,'investment']]){b.classList.toggle('on',v===next);b.setAttribute('aria-pressed',String(v===next))}
  $('cats').style.display=next==='expense'?'':'none';expenseTools.style.display=next==='expense'?'':'none';incomeTools.hidden=next!=='income';incomeGrid.hidden=next!=='income';incomeAlert.hidden=true;add.hidden=next!=='investment';if(next==='income')drawIncomeChoices()}
 function select(next){if(editDraft&&next!=='expense'){$('edit-status').textContent='請先完成這筆修改';return}if(next!=='expense')hideDet();mode(next)}
-exp.onclick=()=>select('expense');inc.onclick=()=>select('income');inv.onclick=()=>select('investment');
+iconText(add,'transfer','記一筆投資轉出');
+ exp.onclick=()=>select('expense');inc.onclick=()=>select('income');inv.onclick=()=>select('investment');
 add.onclick=()=>openQuick(investment);window.cloudLedgerUseExpense=()=>mode('expense');mode('expense');
 function editor(record,asInvestment=record?.cat===investment,quick=null){
  if(document.querySelector('.income-dialog[open]'))return;
@@ -128,7 +146,7 @@ function editor(record,asInvestment=record?.cat===investment,quick=null){
  if(asInvestment){const o=mk('option','',investment);o.value=investment;pick.append(o)}
  else {const available=catalogue().filter(r=>!r.hidden||r.k===record?.cat);if(record&&!available.some(r=>r.k===record.cat))available.push({k:record.cat,label:catLabel(record.cat)});for(const c of available){const o=mk('option','',c.label+(c.hidden?'（已停用）':''));o.value=c.k;pick.append(o)}}
  if(record)pick.value=record.cat;
- if(quick)form.append(mk('p','income-quick-summary'+(asInvestment?' investment-confirm':''),catLabel(quick.category)+' · $'+money(quick.amount)));
+ if(quick)form.append(iconText(mk('p','income-art-label income-quick-summary'+(asInvestment?' investment-confirm':'')),iconChoice(quick.category),catLabel(quick.category)+' · $'+money(quick.amount)));
  for(const [name,el] of [...(quick?[]:[['金額',amt],...(asInvestment?[]:[['分類',pick]])]),['日期',date],['備註（選填）',note]]){const l=mk('label','',name);l.append(el);form.append(l)}
  const buttons=mk('div','option-actions'), cancel=mk('button','option-button','取消'), saveBtn=mk('button','option-button on',asInvestment?'儲存投資轉出':'儲存收入');
  cancel.type='button';cancel.onclick=()=>d.close();saveBtn.type='submit';buttons.append(cancel,saveBtn);msg.setAttribute('role','status');if(asInvestment)form.append(mk('p','option-label','只記從生活帳戶撥出去的錢，不計入生活支出。'));form.append(msg,buttons);d.append(title,form);document.body.append(d);
@@ -143,7 +161,7 @@ function editor(record,asInvestment=record?.cat===investment,quick=null){
 function row(r){
  const e=mk('div','row income-row');e.style.setProperty('--tint','#d5eadf');
  const label=mk('div','n',catLabel(r.cat));label.append(mk('small','',r.date+' · '+(r.source==='gugu'?'來自股股有錢賺'+(r.note?' · '+r.note:''):r.note||(r.cat===investment?'手動投資轉出':'手動收入'))));
- const outbound=r.cat===investment;e.append(mk('span',outbound?'':'income-green',outbound?'↗':'＋'),label,mk('b',outbound?'':'income-green',(outbound?'−$':'+$')+money(r.a)));
+ const outbound=r.cat===investment;const art=mk('span','income-art-label');art.innerHTML=incomeArt(iconChoice(r.cat));e.append(art,label,mk('b',outbound?'':'income-green',(outbound?'−$':'+$')+money(r.a)));
  if(!r.source){
   const edit=mk('button','option-button','修改'), del=mk('button','option-button','刪除');edit.type=del.type='button';
   edit.onclick=()=>editor(r);del.onclick=()=>{const k=key(),snap=get(k);if(!confirm('刪除這筆手動紀錄？')||key()!==k||get(k)!==snap)return;if(saveBook(records().filter(x=>x.id!==r.id),catalogue(),k))refresh(true)};
@@ -177,7 +195,7 @@ window.cloudLedgerNormalizeIncomeReplica=raw=>{
  if(!Array.isArray(categories)||categories.length>120||categories.some(c=>!catRow(c))||!categories.some(c=>!c.hidden)||new Set(categories.map(c=>c.k)).size!==categories.length||new Set(categories.map(c=>c.label)).size!==categories.length)throw Error('雲端收入分類格式無法確認。');
  const rows=raw.filter(x=>x?.kind!=='income-categories-v1');
  if(rows.some(x=>!valid(x)||x.cat!==investment&&!categories.some(c=>c.k===x.cat))||new Set(rows.map(x=>x.id)).size!==rows.length)throw Error('雲端手動收支格式無法確認。');
- return [{kind:'income-categories-v1',categories:categories.map(({k,label,hidden})=>({k,label,hidden}))},...rows.map(({id,a,cat,date,note})=>({id,a,cat,date,note}))];
+ return [{kind:'income-categories-v1',categories:categories.map(({k,label,hidden,icon})=>({k,label,hidden,...(isIcon(icon)?{icon}:{})}))},...rows.map(({id,a,cat,date,note})=>({id,a,cat,date,note}))];
 };
 const incomeBackup=()=>({app:'cloud-ledger-income',version:2,rows:records(),categories:catalogue()});
 function planIncome(x){
