@@ -12,11 +12,14 @@ style.textContent=`
 .cloud-speech-stack #cloud-ledger-open,.quick-head #cloud-ledger-open{font-size:10px;padding:2px 5px;border-radius:8px;line-height:1.2;min-height:0;white-space:normal}
 .quick-head .cloud-sync-entry{margin:0 2px;min-width:0}
 /* Four compact controls in a single row, shortcuts directly beneath it. */
-.income-mode{gap:5px!important;margin:5px 0 5px!important;align-items:center;flex-wrap:nowrap}
+.income-mode{position:relative;justify-content:center!important;gap:8px!important;margin:5px 0 5px!important;align-items:center;flex-wrap:nowrap}
 .income-mode .chip{white-space:nowrap}
-.income-mode .cloud-shortcut-toggle{min-width:0!important;padding:3px 6px;font-size:11px;display:inline-flex;align-items:center;gap:2px;flex:none;border:0;background:transparent;color:#85705f;border-radius:0;box-shadow:none}
+.income-mode .cloud-shortcut-toggle{position:absolute;left:0;top:50%;transform:translateY(-50%);min-width:0!important;padding:3px 0;font-size:11px;display:inline-flex;align-items:center;gap:2px;flex:none;border:0;background:transparent;color:#85705f;border-radius:0;box-shadow:none}
 .income-mode .cloud-shortcut-toggle.on{background:transparent;border:0;color:#715d4d}.income-mode .cloud-shortcut-toggle:focus-visible{outline:1px dashed #85705f;outline-offset:2px}.cloud-shortcut-toggle .shortcut-chevron{font-size:10px;line-height:1}
-@media(max-width:350px){.income-mode{gap:3px!important}.income-mode .chip:not(.cloud-shortcut-toggle){min-width:0!important;padding:3px 7px;font-size:13px}.income-mode .cloud-shortcut-toggle{padding:3px 4px;font-size:10.5px}}
+@media(max-width:375px){.income-mode{gap:6px!important}.income-mode .cloud-shortcut-toggle{font-size:10px;gap:1px}.cloud-shortcut-toggle .shortcut-chevron{font-size:8px}}
+@media(max-width:350px){.income-mode{gap:5px!important}.income-mode .chip:not(.cloud-shortcut-toggle){min-width:0!important;padding:3px 7px;font-size:13px}}
+@media(max-width:300px){.income-mode .cloud-shortcut-toggle .shortcut-full{display:none}.income-mode .cloud-shortcut-toggle .shortcut-short{display:inline}}
+@media(min-width:301px){.income-mode .cloud-shortcut-toggle .shortcut-short{display:none}}
 .cloud-shortcuts{margin:0 0 7px;font-size:12px}
 .cloud-shortcuts:not([open]),.cloud-shortcuts[hidden],.cloud-shortcuts [hidden],.cloud-shortcuts>summary{display:none!important}
 .cloud-shortcut-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:stretch}
@@ -49,7 +52,7 @@ eye.onclick=()=>{
 const shelf=mk('details','cloud-shortcuts'), summary=mk('summary','','常用快記'), list=mk('div','cloud-shortcut-buttons'), card=mk('div','cloud-shortcut-card'),notice=mk('p','option-label');
 card.hidden=true;notice.setAttribute('role','status');shelf.id='cloud-shortcut-shelf';shelf.append(summary,list,card,notice);
 const modeBar=document.querySelector('.income-mode'),expenseButton=modeBar?.firstElementChild;
-const toggleShortcut=mk('button','chip cloud-shortcut-toggle');toggleShortcut.type='button';toggleShortcut.append(mk('span','','常用快記'),mk('span','shortcut-chevron','▾'));toggleShortcut.setAttribute('aria-controls',shelf.id);toggleShortcut.setAttribute('aria-expanded','false');
+const toggleShortcut=mk('button','chip cloud-shortcut-toggle');toggleShortcut.type='button';toggleShortcut.append(mk('span','shortcut-full','常用快記'),mk('span','shortcut-short','快記'),mk('span','shortcut-chevron','▾'));toggleShortcut.setAttribute('aria-label','常用快記');toggleShortcut.setAttribute('aria-controls',shelf.id);toggleShortcut.setAttribute('aria-expanded','false');
 if(expenseButton){expenseButton.before(toggleShortcut);modeBar.after(shelf)}else{$('cats').before(toggleShortcut,shelf)}
 function updateShelfState(){toggleShortcut.setAttribute('aria-expanded',String(shelf.open));toggleShortcut.classList.toggle('on',shelf.open);toggleShortcut.lastElementChild.textContent=shelf.open?'▴':'▾';}
 toggleShortcut.onclick=()=>{if(editDraft)return;if($('cats').style.display==='none')window.cloudLedgerUseExpense?.();shelf.open=!shelf.open;shelf.hidden=false;updateShelfState();};
