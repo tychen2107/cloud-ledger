@@ -67,6 +67,24 @@ function investmentSummary(ym,manualRows){
  if(manualRows.length){const d=mk('details','investment-manual');const label=mk('summary','');label.append(mk('span','','手動投資轉出'),mk('b','',displayCash(manualRows.reduce((n,r)=>n+r.a,0))));d.append(label);for(const r of manualRows)d.append(row(r));box.append(d);}
  return box;
 }
+// Local, explicitly consented bridge: categories and selected manual income only.
+const goalPrefix='cloud-ledger-goal-income-v1:',goalApproval='cloud-ledger-goal-income-approved-v1:',goalRequest='cloud-ledger-goal-income-request-v1:';
+let goalLastIdentity=null;
+function publishGoalIncome(){
+ const who=id();
+ try{
+  if(goalLastIdentity&&goalLastIdentity!==who)localStorage.removeItem(goalPrefix+goalLastIdentity);
+  goalLastIdentity=who;
+  if(!who)return;
+  const k=goalPrefix+who, request=parse(get(goalRequest+who));
+  if(get(goalApproval+who)!=='1'||!Array.isArray(request)){if(get(k)!==null)localStorage.removeItem(k);return}
+  const categories=catalogue().map(({k,label})=>({key:k,label}));
+  const chosen=new Set(request.filter(goodKey));
+  const rows=records().filter(r=>r.cat!==investment&&chosen.has(r.cat)&&r.date<=ymd(new Date())).map(r=>({id:'m:'+r.id,category:r.cat,date:r.date,amount:r.a}));
+  const value=JSON.stringify({version:1,googleId:who,categories,selected:[...chosen].sort(),rows});
+  if(get(k)!==value)localStorage.setItem(k,value);
+ }catch{/* The ledger itself is unaffected by bridge storage errors. */}
+}
 const incoming=()=>[...records(),...(dividends()||[])];
 const money=n=>Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(Number(n.toFixed(2)));
  const displayCash=(n,sign='')=>window.cloudLedgerDisplayAmount?.(sign+'$'+money(n))??sign+'$'+money(n);
@@ -326,6 +344,15 @@ function settings(body){
  const stockEl=mk('div','income-link'),stockButton=mk('button','option-button',stockLinked()?'取消交易統計連結':'連結股股交易統計'),stockInfo=mk('p','option-label');
  stockButton.disabled=!id();stockInfo.textContent=!id()?'請先用相同 Google 帳號登入兩個 App。':!stockLinked()?'另行授權，只讀取每月買賣交割總額，不影響收支。':stockMonths()===null?'請在同一瀏覽器開啟並解鎖股股，於設定同意帶入交易統計。':'已連結股股每月交易總額。';
  stockButton.onclick=()=>{const who=id();if(!who)return;try{if(stockLinked()){localStorage.removeItem(stockGrant+who);localStorage.removeItem(stockPrefix+who);}else localStorage.setItem(stockGrant+who,'1');refresh(true);}catch{stockInfo.textContent='連結設定儲存失敗。';}};stockEl.append(mk('div','dh','股票交易統計連結'),stockButton,mk('p','option-label','請使用相同 Google 帳號連動。'),stockInfo);body.append(stockEl);
+ const goalEl=mk('div','income-link'),goalButton=mk('button','option-button',id()&&get(goalApproval+id())==='1'?'停止收入連動':'允許億起有錢連動'),goalInfo=mk('p','option-label');
+ goalButton.disabled=!id();
+ goalInfo.textContent=id()&&get(goalApproval+id())==='1'?'已允許；只傳送億起有錢選定的手動收入，不傳備註或支出。':'只供存錢目標使用，不影響收支或小金庫。';
+ goalButton.onclick=()=>{const who=id();if(!who)return;try{
+  if(get(goalApproval+who)==='1'){localStorage.removeItem(goalApproval+who);localStorage.removeItem(goalPrefix+who)}
+  else localStorage.setItem(goalApproval+who,'1');
+  refresh(true);
+ }catch{goalInfo.textContent='連動設定儲存失敗。'}};
+ goalEl.append(mk('div','dh','億起有錢'),goalButton,mk('p','option-label','請使用相同 Google 帳號連動。'),goalInfo);body.append(goalEl);
 }
 const baseDraw=drawSheet;
 drawSheet=()=>{
@@ -347,9 +374,9 @@ exportExcel=say=>{try{const rows=[['日期','金額','大分類','細項','付�
  const data=[...recs.map(r=>[ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.f,r.n,'支出','']),...incoming().map(r=>[r.date,r.a,catLabel(r.cat),'','','',r.note,r.cat===investment?'投資轉出':'收入',r.source==='gugu'?'股股有錢賺':'手動'])];
  rows.push(...data.sort((a,b)=>a[0].localeCompare(b[0])));download('雲朵記帳_明細_'+ymd(new Date())+'.xlsx',makeLedgerWorkbook(rows));say('已產生 Excel 明細。');
  }catch{say('無法匯出 Excel，請再試一次')}};
-let previous;function refresh(force=false){if(quickEntry&&(quickEntry.k!==key()||!records().some(r=>r.id===quickEntry.id)))closeQuickDetails();const who=id(),snap=JSON.stringify([key(),get(key()),who,linked(),who?get(prefix+who):null,stockLinked(),who?get(stockPrefix+who):null]);if(!force&&snap===previous)return;previous=snap;if(currentMode==='income')drawIncomeChoices();render();if(!$('sheet').hidden&&!document.querySelector('.income-dialog[open]'))drawSheet()}
+let previous;function refresh(force=false){publishGoalIncome();if(quickEntry&&(quickEntry.k!==key()||!records().some(r=>r.id===quickEntry.id)))closeQuickDetails();const who=id(),snap=JSON.stringify([key(),get(key()),who,linked(),who?get(prefix+who):null,stockLinked(),who?get(stockPrefix+who):null]);if(!force&&snap===previous)return;previous=snap;if(currentMode==='income')drawIncomeChoices();render();if(!$('sheet').hidden&&!document.querySelector('.income-dialog[open]'))drawSheet()}
 window.cloudLedgerRefreshIncome=refresh;
-addEventListener('storage',e=>{if(!e.key||e.key.startsWith(prefix)||e.key.startsWith(grant)||e.key.startsWith(stockPrefix)||e.key.startsWith(stockGrant)||e.key===key())refresh()});
+addEventListener('storage',e=>{if(!e.key||e.key.startsWith(prefix)||e.key.startsWith(grant)||e.key.startsWith(stockPrefix)||e.key.startsWith(stockGrant)||e.key.startsWith(goalRequest)||e.key.startsWith(goalApproval)||e.key===key())refresh()});
 addEventListener('focus',()=>refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 refresh(true);
 })();
