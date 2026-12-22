@@ -39,6 +39,7 @@ function dividends(){
 }
 const incoming=()=>[...records(),...(dividends()||[])];
 const money=n=>Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(Number(n.toFixed(2)));
+ const displayCash=(n,sign='')=>window.cloudLedgerDisplayAmount?.(sign+'$'+money(n))??sign+'$'+money(n);
 const style=mk('style');style.textContent='.income-mode{display:flex;justify-content:center;gap:8px;margin:5px 0 9px}.income-mode .chip{min-width:65px}.income-balance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px 4px;border:1px solid #e8decf;border-radius:14px;background:#faf8f1;text-align:center;margin-bottom:9px}.income-balance div{min-width:0;overflow-wrap:anywhere}.income-balance small,.income-balance b{display:block}.income-balance div:first-child b,.income-green{color:#4d7563}.income-dialog{width:min(380px,calc(100% - 26px));box-sizing:border-box;border:1px solid #e8decf;border-radius:18px;background:#fffdf8;color:inherit;padding:17px}.income-dialog label{display:grid;gap:4px;margin:8px 0}.income-dialog input,.income-dialog select{font:inherit;color:inherit;border:1px solid #e8decf;border-radius:10px;padding:7px;width:100%;box-sizing:border-box;background:#fffefb}.income-row button{margin-left:5px}.income-link{margin-top:10px;padding:8px;border:1px solid #e8decf;border-radius:14px}';document.head.append(style);
 const extraStyle=mk('style');extraStyle.textContent='.income-breakdown{margin:10px 0;padding:9px 11px;border:1px solid #dde6ed;border-radius:14px;background:#f7fafc}.income-breakdown h3{margin:0 0 4px;font-size:1em;color:#36566a}.income-src-row{display:grid;grid-template-columns:10px 1fr auto;gap:7px;align-items:center;padding:4px 0}.income-src-row span:nth-child(2){overflow-wrap:anywhere}.income-dot{width:8px;height:8px;border-radius:50%}.investment-summary{color:#805124;background:#f6e9d7;padding:5px;border-radius:8px}.income-category-manager{max-height:82dvh;overscroll-behavior:contain}.income-category-manager .option-item{display:block}.income-category-manager .option-actions{flex-wrap:wrap}.income-category-actions{margin:4px 0 8px;text-align:center}.income-category-actions[hidden]{display:none}';document.head.append(extraStyle);
 const ctl=mk('div','income-mode'), exp=mk('button','chip','支出'), inc=mk('button','chip','收入'), inv=mk('button','chip','投資轉出'), add=mk('button','cat investment-quick','記一筆投資轉出');
@@ -161,7 +162,7 @@ function editor(record,asInvestment=record?.cat===investment,quick=null){
 function row(r){
  const e=mk('div','row income-row');e.style.setProperty('--tint','#d5eadf');
  const label=mk('div','n',catLabel(r.cat));label.append(mk('small','',r.date+' · '+(r.source==='gugu'?'來自股股有錢賺'+(r.note?' · '+r.note:''):r.note||(r.cat===investment?'手動投資轉出':'手動收入'))));
- const outbound=r.cat===investment;const art=mk('span','income-art-label');art.innerHTML=incomeArt(iconChoice(r.cat));e.append(art,label,mk('b',outbound?'':'income-green',(outbound?'−$':'+$')+money(r.a)));
+ const outbound=r.cat===investment;const art=mk('span','income-art-label');art.innerHTML=incomeArt(iconChoice(r.cat));e.append(art,label,mk('b',outbound?'':'income-green',displayCash(r.a,outbound?'−':'+')));
  if(!r.source){
   const edit=mk('button','option-button','修改'), del=mk('button','option-button','刪除');edit.type=del.type='button';
   edit.onclick=()=>editor(r);del.onclick=()=>{const k=key(),snap=get(k);if(!confirm('刪除這筆手動紀錄？')||key()!==k||get(k)!==snap)return;if(saveBook(records().filter(x=>x.id!==r.id),catalogue(),k))refresh(true)};
@@ -171,7 +172,7 @@ function row(r){
 }
 const sum=(list,k='a')=>list.reduce((n,r)=>n+r[k],0);
 function totals(plus,minus,invest){
- const el=mk('div','income-balance');for(const [label,number] of [['收入',plus],['生活支出',minus],['生活結餘',plus-minus]]){const b=mk('div');b.append(mk('small','',label),mk('b','',(number<0?'−':'')+'$'+money(Math.abs(number))));el.append(b)}if(invest>0){const extra=mk('small','investment-summary', '投資轉出 $'+money(invest)+' · 扣除投資後 '+(plus-minus-invest<0?'−':'')+'$'+money(Math.abs(plus-minus-invest)));extra.style.gridColumn='1 / -1';el.append(extra)}return el;
+ const el=mk('div','income-balance');for(const [label,number] of [['收入',plus],['生活支出',minus],['生活結餘',plus-minus]]){const b=mk('div');b.append(mk('small','',label),mk('b','',displayCash(Math.abs(number),number<0?'−':'')));el.append(b)}if(invest>0){const extra=mk('small','investment-summary', '投資轉出 '+displayCash(invest)+' · 扣除投資後 '+displayCash(Math.abs(plus-minus-invest),plus-minus-invest<0?'−':''));extra.style.gridColumn='1 / -1';el.append(extra)}return el;
 }
 function breakdown(list){
  const sums=new Map();for(const r of list)sums.set(r.cat,(sums.get(r.cat)||0)+r.a);
@@ -183,7 +184,7 @@ function breakdown(list){
  const used=new Set();for(const [k,value] of [...sums.entries()].sort((a,b)=>rank(a[0])-rank(b[0]))){
   const i=rank(k),row=mk('div','income-src-row'),dot=mk('span','income-dot');
   let color=palette[i];for(let j=0;!color||used.has(color);j++){const hue=((i+j*13)*137.508)%360;color='hsl('+hue.toFixed(2)+' 37% 47%)'}
-  used.add(color);dot.style.backgroundColor=color;dot.setAttribute('aria-hidden','true');row.append(dot,mk('span','',catLabel(k)),mk('b','','$'+money(value)));panel.append(row);
+  used.add(color);dot.style.backgroundColor=color;dot.setAttribute('aria-hidden','true');row.append(dot,mk('span','',catLabel(k)),mk('b','',displayCash(value)));panel.append(row);
  }return panel;
 }
 function download(name,blob){const a=mk('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.append(a);try{a.click()}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}}
@@ -213,6 +214,14 @@ function planIncome(x){
    write(){if(!saveBook([...old,...added],next,k))throw Error('無法儲存手動收支。')},
    rollback(){if(!put(k,snap))throw Error('無法自動回復本機收支。') }};
 }
+window.cloudLedgerRecurringIncomeChoices=()=>catalogue().filter(c=>!c.hidden).map(({k,label})=>({key:k,label}));
+window.cloudLedgerPostRecurringIncome=(expectedScope,rows)=>{
+ if(scope()!==expectedScope||!rows.every(r=>valid(r)&&r.cat!==investment&&catalogue().some(c=>!c.hidden&&c.k===r.cat)))return false;
+ const old=records(),occupied=new Set(old.map(r=>r.id)),fresh=rows.filter(r=>!occupied.has(r.id));
+ if(fresh.length&&(!saveBook([...old,...fresh],catalogue()) ))return false;
+ if(fresh.length)refresh(true);
+ return true;
+};
 window.cloudLedgerIncomeBackup=incomeBackup;
 window.cloudLedgerPlanIncomeRestore=planIncome;
 function settings(body){

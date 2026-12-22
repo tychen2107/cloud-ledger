@@ -300,7 +300,12 @@ try{var s=localStorage.getItem(KEY);if(s)recs=JSON.parse(s)||[]}catch(e){}
 function save(){try{var result=window.cloudLedgerSave?.();if(result!=null)return result;localStorage.setItem(KEY,JSON.stringify(recs));return true}catch(e){return false}}
 function newLedgerId(){var bits=new Uint32Array(2),n;do{crypto.getRandomValues(bits);n=(bits[0]&0x1fffff)*0x100000000+bits[1]}while(!n||recOf(n));return n}
 function $(id){return document.getElementById(id)}
-function fmt(n){return '$'+n.toLocaleString('en-US')}
+var privacyAmounts=false;
+try{privacyAmounts=sessionStorage.getItem('cloud-ledger-mask')==='1'}catch(e){}
+window.cloudLedgerPrivacyOn=function(){return privacyAmounts};
+window.cloudLedgerTogglePrivacy=function(){privacyAmounts=!privacyAmounts;try{sessionStorage.setItem('cloud-ledger-mask',privacyAmounts?'1':'0')}catch(e){}};
+window.cloudLedgerDisplayAmount=function(s){return privacyAmounts?'****':s};
+function fmt(n){return window.cloudLedgerDisplayAmount('$'+n.toLocaleString('en-US'))}
 
 /* 雲朵表情 */
 var EY='#6b5a4e';
@@ -883,7 +888,7 @@ function importBackup(t,say,fileName='備份 JSON'){
     const [settingsLabel,includeSettings]=checkbox('一併帶入備份的自訂分類、付款方式與常用選項',!hasCurrentSettings&&!settingsSame);
     if(!settingsSame)dialog.append(settingsLabel);
     const [incomeLabel,includeIncome]=checkbox('加入 '+(income?.added.length||0)+' 筆手動收支、'+(income?.addedCats||0)+' 個收入分類（原有資料保留）',true);
-    const [recurringLabel,includeRecurring]=checkbox('加入 '+(recurring?.added.length||0)+' 個定期支出排程（保留原狀態，到期項目會補記）',true);
+    const [recurringLabel,includeRecurring]=checkbox('加入 '+(recurring?.added.length||0)+' 個定期收支排程（保留原狀態，到期項目會補記）',true);
     if(income?.changed)dialog.append(incomeLabel);
     if(recurring?.changed)dialog.append(recurringLabel);
     if(!only.length&&!changes.length&&settingsSame&&!income?.changed&&!recurring?.changed)dialog.append(mk('p','','沒有可匯入的差異。'));
@@ -1114,6 +1119,7 @@ $('say').onclick=function(){if(bkDue())openSheet('backup')};
 <script src="voice.js"></script>
 <script src="cloud-sync.js"></script>
 <script src="recurring.js"></script>
+<script src="quick-comfort.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 </body>
 </html>
