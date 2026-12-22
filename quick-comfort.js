@@ -5,16 +5,36 @@ style.textContent=`
 .cloud-privacy-toggle{display:grid;place-items:center;flex:none;width:42px;min-height:40px;border:2px solid var(--line);border-radius:16px;background:var(--card);color:#927b67}
 .cloud-privacy-toggle svg{width:21px;height:21px}
 .cloud-privacy-toggle[aria-pressed=true]{background:#edf5f8;border-color:#cfdfeb}
-.cloud-shortcuts{margin:0 0 9px;font-size:14px}
-#cats[style*="display: none"] ~ .cloud-shortcuts,.cloud-shortcuts[hidden],.cloud-shortcuts [hidden]{display:none!important}
-.cloud-shortcuts summary{cursor:pointer;color:#85705f;padding:6px 9px}
-.cloud-shortcut-buttons{display:flex;flex-wrap:wrap;gap:6px}
-.cloud-shortcut-buttons button{max-width:100%;overflow-wrap:anywhere}
-.cloud-shortcut-card{background:#f4f7f9;border:1px solid #dce8ee;border-radius:13px;padding:9px;margin-top:6px;overflow-wrap:anywhere}
-.cloud-shortcut-card p{margin:0 0 5px}
+/* Compact sync status, attached to the speech bubble instead of a full page row. */
+.cloud-speech-stack{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cloud-speech-stack .bubble{flex:none;min-width:0;overflow-wrap:anywhere}
+.cloud-speech-stack .cloud-sync-entry{margin:0 3px;text-align:right;line-height:1}
+.cloud-speech-stack #cloud-ledger-open,.quick-head #cloud-ledger-open{font-size:10px;padding:2px 5px;border-radius:8px;line-height:1.2;min-height:0;white-space:normal}
+.quick-head .cloud-sync-entry{margin:0 2px;min-width:0}
+/* Four compact controls in a single row, shortcuts directly beneath it. */
+.income-mode{gap:5px!important;margin:5px 0 5px!important;align-items:center;flex-wrap:nowrap}
+.income-mode .chip{white-space:nowrap}
+.income-mode .cloud-shortcut-toggle{min-width:0!important;padding:3px 6px;font-size:11px;display:inline-flex;align-items:center;gap:2px;flex:none;border:0;background:transparent;color:#85705f;border-radius:0;box-shadow:none}
+.income-mode .cloud-shortcut-toggle.on{background:transparent;border:0;color:#715d4d}.income-mode .cloud-shortcut-toggle:focus-visible{outline:1px dashed #85705f;outline-offset:2px}.cloud-shortcut-toggle .shortcut-chevron{font-size:10px;line-height:1}
+@media(max-width:350px){.income-mode{gap:3px!important}.income-mode .chip:not(.cloud-shortcut-toggle){min-width:0!important;padding:3px 7px;font-size:13px}.income-mode .cloud-shortcut-toggle{padding:3px 4px;font-size:10.5px}}
+.cloud-shortcuts{margin:0 0 7px;font-size:12px}
+.cloud-shortcuts:not([open]),.cloud-shortcuts[hidden],.cloud-shortcuts [hidden],.cloud-shortcuts>summary{display:none!important}
+.cloud-shortcut-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;align-items:stretch}
+.cloud-shortcut-buttons button{width:100%;min-height:28px;padding:4px 6px;font-size:12px;line-height:1.3;max-width:100%;overflow-wrap:anywhere;border-radius:10px}
+.cloud-shortcut-buttons .shortcut-manage{background:#f7f4ec;color:var(--soft);font-size:11px}
+.cloud-shortcut-buttons .option-label{grid-column:1/-1;margin:4px 0;font-size:12px}
+.cloud-shortcut-card{background:#f4f7f9;border:1px solid #dce8ee;border-radius:11px;padding:6px;margin-top:5px;overflow-wrap:anywhere}
+.cloud-shortcut-card p{margin:0 0 4px;font-size:12px}
+.cloud-shortcut-card button{width:auto;min-height:30px;padding:4px 10px;margin:0 4px 0 0;font-size:12px}
+.cloud-shortcuts>p:empty{display:none}
 .cloud-shortcut-pin{margin:4px 5px 2px 0}
 `;
 document.head.append(style);
+const speech=$('say'),syncBadge=$('cloud-ledger-open')?.closest('.cloud-sync-entry');
+if(speech&&syncBadge){
+ if(document.body.hasAttribute('data-quick'))document.querySelector('.quick-head')?.append(syncBadge);
+ else{const speechStack=mk('div','cloud-speech-stack');speech.before(speechStack);speechStack.append(speech,syncBadge);}
+}
 const eye=mk('button','cloud-privacy-toggle');eye.type='button';
 const eyeArt=(closed)=>'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12c2.4-4 5.9-6.2 9.5-6.2s7.2 2.2 9.5 6.2c-2.4 4-5.9 6.2-9.5 6.2S4.9 16 2.5 12Z"/><circle cx="12" cy="12" r="2.6"/>'+(closed?'<path d="M3 3l18 18" stroke="#edf5f8" stroke-width="4"/><path d="M3 3l18 18"/>':'')+'</svg>';
 const updateEye=()=>{
@@ -27,7 +47,12 @@ eye.onclick=()=>{
  if(!$('sheet').hidden)drawSheet();
 };
 const shelf=mk('details','cloud-shortcuts'), summary=mk('summary','','常用快記'), list=mk('div','cloud-shortcut-buttons'), card=mk('div','cloud-shortcut-card'),notice=mk('p','option-label');
-card.hidden=true;notice.setAttribute('role','status');shelf.append(summary,list,card,notice);$('cats').after(shelf);
+card.hidden=true;notice.setAttribute('role','status');shelf.id='cloud-shortcut-shelf';shelf.append(summary,list,card,notice);
+const modeBar=document.querySelector('.income-mode'),expenseButton=modeBar?.firstElementChild;
+const toggleShortcut=mk('button','chip cloud-shortcut-toggle');toggleShortcut.type='button';toggleShortcut.append(mk('span','','常用快記'),mk('span','shortcut-chevron','▾'));toggleShortcut.setAttribute('aria-controls',shelf.id);toggleShortcut.setAttribute('aria-expanded','false');
+if(expenseButton){expenseButton.before(toggleShortcut);modeBar.after(shelf)}else{$('cats').before(toggleShortcut,shelf)}
+function updateShelfState(){toggleShortcut.setAttribute('aria-expanded',String(shelf.open));toggleShortcut.classList.toggle('on',shelf.open);toggleShortcut.lastElementChild.textContent=shelf.open?'▴':'▾';}
+toggleShortcut.onclick=()=>{if(editDraft)return;if($('cats').style.display==='none')window.cloudLedgerUseExpense?.();shelf.open=!shelf.open;shelf.hidden=false;updateShelfState();};
 const key=()=> 'cloud-ledger-shortcuts-v1:'+(window.cloudLedgerIncomeScope?.()||'guest');
 const info=r=>({c:r.c,s:typeof r.s==='string'?r.s.slice(0,24):null,p:typeof r.p==='string'?r.p.slice(0,24):null,f:typeof r.f==='string'?r.f.slice(0,24):null,n:typeof r.n==='string'?r.n.slice(0,40):''});
 const isTemplate=r=>r&&Number.isInteger(r.c)&&r.c>=0&&r.c<CATS.length;
@@ -69,7 +94,7 @@ function draw(force=false){
     clear();draw(true);dlg.close();
   }));
   dlg.append(button('關閉',()=>dlg.close()));document.body.append(dlg);dlg.addEventListener('close',()=>dlg.remove(),{once:true});dlg.showModal();
- }));
+ },'option-button shortcut-manage'));
 }
 function pinCurrent(){
  const row=editId===null&&detId!==null?recOf(detId):null;
@@ -89,11 +114,11 @@ function pinCurrent(){
 }
 new MutationObserver(pinCurrent).observe($('det'),{childList:true});
 new MutationObserver(()=>{if(saveButton)saveButton.disabled=!(Number(buf)>0)}).observe($('amt'),{childList:true});
-new MutationObserver(()=>{if($('cats').style.display==='none')clear();else draw()}).observe($('cats'),{attributes:true,attributeFilter:['style']});
+new MutationObserver(()=>{if($('cats').style.display==='none'){clear();shelf.open=false;shelf.hidden=true;updateShelfState();}else{shelf.hidden=false;draw();}}).observe($('cats'),{attributes:true,attributeFilter:['style']});
 new MutationObserver(()=>{draw();if(editDraft)clear()}).observe($('cloud-ledger-badge'),{childList:true});
 $('cats').addEventListener('click',clear);
 $('edit').addEventListener('click',clear);
-shelf.addEventListener('toggle',()=>{if(shelf.open)draw();else clear()});
+shelf.addEventListener('toggle',()=>{updateShelfState();if(shelf.open)draw();else clear()});
 addEventListener('storage',e=>{if(e.key===key())draw(true)});
 draw(true);render();
 })();

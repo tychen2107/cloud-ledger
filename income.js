@@ -322,10 +322,10 @@ function settings(body){
  link.disabled=!id();
  info.textContent=!id()?'請用相同 Google 帳號登入兩個 App，並啟用雲朵的雲端帳本。':!linked()?'連結後會在同一個瀏覽器自動顯示已入帳股息，不會另存第二筆。':dividends()===null?'請在同一瀏覽器開啟並解鎖股股有錢賺，以相同 Google 帳號登入，在股股設定同意帶入雲朵。':'已帶入 '+dividends().length+' 筆已確認的股息；金額以股股為準。';
  link.onclick=()=>{const uid=id();if(!uid)return;const old=linked();if(!put(grant+uid,old?null:'1')){msg.textContent='連結設定沒有儲存成功。';return}if(old)put(prefix+uid,null);refresh(true)};
- const oldTools=mk('details');oldTools.append(mk('summary','','單獨備份／還原手動收支'),exportBtn,importBtn,f);el.append(mk('div','dh','股息連結'),link,info,oldTools,msg);body.append(el);
+ const oldTools=mk('details');oldTools.append(mk('summary','','單獨備份／還原手動收支'),exportBtn,importBtn,f);el.append(mk('div','dh','股息連結'),link,mk('p','option-label','請使用相同 Google 帳號連動。'),info,oldTools,msg);body.append(el);
  const stockEl=mk('div','income-link'),stockButton=mk('button','option-button',stockLinked()?'取消交易統計連結':'連結股股交易統計'),stockInfo=mk('p','option-label');
  stockButton.disabled=!id();stockInfo.textContent=!id()?'請先用相同 Google 帳號登入兩個 App。':!stockLinked()?'另行授權，只讀取每月買賣交割總額，不影響收支。':stockMonths()===null?'請在同一瀏覽器開啟並解鎖股股，於設定同意帶入交易統計。':'已連結股股每月交易總額。';
- stockButton.onclick=()=>{const who=id();if(!who)return;try{if(stockLinked()){localStorage.removeItem(stockGrant+who);localStorage.removeItem(stockPrefix+who);}else localStorage.setItem(stockGrant+who,'1');refresh(true);}catch{stockInfo.textContent='連結設定儲存失敗。';}};stockEl.append(mk('div','dh','股票交易統計連結'),stockButton,stockInfo);body.append(stockEl);
+ stockButton.onclick=()=>{const who=id();if(!who)return;try{if(stockLinked()){localStorage.removeItem(stockGrant+who);localStorage.removeItem(stockPrefix+who);}else localStorage.setItem(stockGrant+who,'1');refresh(true);}catch{stockInfo.textContent='連結設定儲存失敗。';}};stockEl.append(mk('div','dh','股票交易統計連結'),stockButton,mk('p','option-label','請使用相同 Google 帳號連動。'),stockInfo);body.append(stockEl);
 }
 const baseDraw=drawSheet;
 drawSheet=()=>{
