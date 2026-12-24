@@ -389,6 +389,32 @@
  window.cloudLedgerSave=snapshotFromPage;
  window.cloudLedgerRecurringReady=()=>!uid||Boolean(authKnown&&onlineUser?.uid===uid&&cache?.stamp&&freshRead&&!busy&&!collision&&!tabStale&&!cache.dirty&&fullReady===uid&&Date.now()-fullTime<5000);
 
+  // Independent, explicitly opted-in card-summary document. It is never part of ordinary ledger data.
+ function cardContext(){
+  if(!uid||!authKnown||onlineUser?.uid!==uid||!fs||!db||!navigator.onLine||!window.cloudLedgerDividendIdentity?.()||!window.cloudLedgerCardCloudOptIn?.(uid))
+   throw Error('請先登入並開啟信用卡摘要同步。');
+  const id=uid,epoch=generation;
+  return {id,ref:fs.doc(db,dbPath,id,'parts','card-summary-v1'),guard:()=>uid===id&&generation===epoch&&authKnown&&onlineUser?.uid===id&&window.cloudLedgerCardCloudOptIn?.(id)};
+ }
+ function decodeCard(s){
+  if(!s.exists())return null;const d=s.data();
+  if(![1,2].includes(d.schema)||!Number.isSafeInteger(d.rev)||d.rev<1||typeof d.text!=='string'||d.text.length>750000)throw Error('雲端信用卡摘要格式無法確認。');
+  return {rev:d.rev,data:window.cloudLedgerCardNormalizeSummary(JSON.parse(d.text))};
+ }
+ window.cloudLedgerCardCloudRead=async()=>{
+  const c=cardContext(),snap=await fs.getDocFromServer(c.ref);
+  if(!c.guard())throw Error('帳戶或摘要同步同意已變更。');return decodeCard(snap);
+ };
+ window.cloudLedgerCardCloudWrite=async(expectedRev,raw)=>{
+  const c=cardContext(),data=window.cloudLedgerCardNormalizeSummary(raw),encoded=JSON.stringify(data);
+  if(!Number.isSafeInteger(expectedRev)||expectedRev<0||new TextEncoder().encode(encoded).length>750000)throw Error('信用卡摘要超過雲端容量或版本無法確認。');
+  return fs.runTransaction(db,async tx=>{
+   const remote=decodeCard(await tx.get(c.ref));if(!c.guard())throw Error('帳戶或摘要同步同意已變更。');
+   if((remote?.rev||0)!==expectedRev)throw Error('其他裝置剛更新信用卡摘要，請重新同步。');
+   const rev=expectedRev+1;tx.set(c.ref,{schema:2,rev,text:encoded,updatedAt:fs.serverTimestamp()});return {rev,data};
+  });
+ };
+
  window.cloudLedgerViewEpoch=()=>generation;
  window.cloudLedgerRecentBackup=()=>uid&&cache?.savedAt||0;
  function jsonDownload(data,name){

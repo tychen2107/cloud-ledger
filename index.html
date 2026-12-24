@@ -582,7 +582,7 @@ function addDel(row,r,after){
 function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFullYear(),m:n.getMonth(),cat:null,today:false},o||{});$('sheet').hidden=false;drawSheet()}
 function closeSheet(){$('sheet').hidden=true}
 function sheetRow(r){
-  var d=new Date(r.t),row=mk('div','row');row.style.setProperty('--tint',CATS[r.c][1]);
+  var d=new Date(r.t),row=mk('div','row');row.dataset.recordId=String(r.id);row.style.setProperty('--tint',CATS[r.c][1]);
   row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+(r.f?'<em class="pm">'+esc(r.f)+'</em>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
   row.onclick=function(){closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
 }
@@ -1120,6 +1120,7 @@ $('say').onclick=function(){if(bkDue())openSheet('backup')};
 <script src="cloud-sync.js"></script>
 <script src="recurring.js"></script>
 <script src="quick-comfort.js"></script>
+<script src="card-reconcile.js"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 </body>
 </html>
