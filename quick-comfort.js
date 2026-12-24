@@ -30,7 +30,16 @@ style.textContent=`
 .cloud-shortcut-card p{margin:0 0 4px;font-size:12px}
 .cloud-shortcut-card button{width:auto;min-height:30px;padding:4px 10px;margin:0 4px 0 0;font-size:12px}
 .cloud-shortcuts>p:empty{display:none}
-.cloud-shortcut-pin{margin:4px 5px 2px 0}
+.cloud-shortcut-pin{margin:0}
+.cloud-extra-actions{display:grid;grid-template-columns:1fr 1.65fr;gap:5px;margin:4px 0 2px;min-width:0;align-items:stretch}
+.cloud-extra-actions.editing-split{grid-template-columns:minmax(0,1fr) auto auto}
+.cloud-extra-actions>.option-button{padding:4px 5px;min-height:28px;font-size:12px;line-height:1.2;border-radius:10px;min-width:0;white-space:normal}
+.cloud-extra-actions>.split-action{color:#597b70;background:#edf4ee;border-color:#d3e4d9}
+#det .cloud-extra-actions input{width:100%;min-width:0;min-height:30px;margin:0;padding:4px 8px;font-size:14px;border-radius:10px}
+#det .cloud-extra-actions input::placeholder{color:#b6a99a;opacity:1}
+.cloud-extra-actions.single{grid-template-columns:1fr}
+.cloud-extra-actions .split-error{grid-column:1/-1;color:#a76a5f;font-size:11px}
+@media(max-width:350px){.cloud-extra-actions>.option-button{font-size:11px}.cloud-extra-actions{grid-template-columns:1fr 1.8fr}}
 `;
 document.head.append(style);
 const speech=$('say'),syncBadge=$('cloud-ledger-open')?.closest('.cloud-sync-entry');
@@ -47,6 +56,7 @@ $('sbtn').after(eye);updateEye();
 eye.onclick=()=>{
  window.cloudLedgerTogglePrivacy();updateEye();render();
  if(detId!==null){const header=$('det').querySelector('.t'),r=recOf(detId);if(header&&r&&editId!==detId)header.textContent=CATS[r.c][0]+' '+fmt(r.a)+(r.c===5?'，其他是什麼呢？寫個備註吧':'，以下都可不填')}
+ $('det').querySelector('.cloud-extra-actions')?._refreshSplit?.();
  if(!$('sheet').hidden)drawSheet();
 };
 const shelf=mk('details','cloud-shortcuts'), summary=mk('summary','','常用快記'), list=mk('div','cloud-shortcut-buttons'), card=mk('div','cloud-shortcut-card'),notice=mk('p','option-label');
@@ -100,20 +110,23 @@ function draw(force=false){
  },'option-button shortcut-manage'));
 }
 function pinCurrent(){
- const row=editId===null&&detId!==null?recOf(detId):null;
- if(!row)return;
- const r=info(row),all=read(),existing=all.findIndex(x=>JSON.stringify(x)===JSON.stringify(r));
- const labelOf=()=>existing!==-1?'已存為常用':'存為常用';
- let action=$('det').querySelector('.cloud-shortcut-pin');
- if(action)return;
- action=button(labelOf(),()=>{
-  const updated=info(row),items=read();
-  if(items.some(x=>JSON.stringify(x)===JSON.stringify(updated))){action.textContent='已存為常用';return}
-  if(items.length>=6){action.textContent='已存滿 6 組，請先從管理移除一組';return}
-  if(write([...items,updated])){action.textContent='已存為常用';draw(true)}
-  else action.textContent='未存好，請再試一次';
- },'option-button cloud-shortcut-pin');
- $('det').insertBefore(action,$('det').querySelector('.option-next'));
+ const row=detId!==null?(editId===detId?editDraft:recOf(detId)):null;
+ if(!row||$('det').querySelector('.cloud-extra-actions'))return;
+ const scope=key(),holder=mk('div','cloud-extra-actions'),isEdit=row===editDraft;
+ function allowed(){return key()===scope&&detId===row.id&&(isEdit?editDraft===row:recOf(row.id)===row)}
+ const personal=()=>isEdit?Number(buf):row.a;
+ function readTotal(){try{return window.cloudLedgerGetSplitTotal?.(row)??null}catch{return null}}
+ function drawClosed(){holder.className='cloud-extra-actions'+(isEdit?' single':'');holder.replaceChildren();if(!isEdit){
+  const r=info(row),all=read(),labelOf=()=>all.some(x=>JSON.stringify(x)===JSON.stringify(r))?'已存為常用':'存為常用';
+  const action=button(labelOf(),()=>{if(!allowed())return;const updated=info(row),items=read();if(items.some(x=>JSON.stringify(x)===JSON.stringify(updated))){action.textContent='已存為常用';return}if(items.length>=6){action.textContent='已存滿6組';return}if(write([...items,updated])){action.textContent='已存為常用';draw(true)}else action.textContent='未存好，請重試'},'option-button cloud-shortcut-pin');holder.append(action)}
+  const total=readTotal(),description=total!=null?'代刷 '+fmt(total)+' · 他人 '+fmt(Math.max(0,total-personal())):'代刷分攤';
+  const split=button(description,()=>{if(!allowed())return;holder.className='cloud-extra-actions editing-split';holder.replaceChildren();const field=mk('input');field.type='number';field.min=String(Math.max(0,personal()));field.step='.01';field.inputMode='decimal';field.placeholder='實際刷卡總額';field.setAttribute('aria-label','實際刷卡總額');field.value=total??'';
+   const err=mk('span','split-error');err.hidden=true;const commit=()=>{try{if(!allowed())throw Error('紀錄已切換，請重新開啟。');window.cloudLedgerSetSplitTotal(row,field.value===''?null:field.value);drawClosed();render()}catch(e){err.textContent=e.message||'未儲存';err.hidden=false}};
+   const done=button('完成',commit),cancel=button('取消',drawClosed);field.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();commit()}});holder.append(field,done,cancel,err);field.focus();
+  },'option-button split-action');split.setAttribute('aria-label','代刷分攤');holder.append(split);
+ }
+ holder._refreshSplit=()=>{if(!holder.classList.contains('editing-split'))drawClosed()};drawClosed();
+ $('det').insertBefore(holder,$('det').querySelector('.option-next'));
 }
 new MutationObserver(pinCurrent).observe($('det'),{childList:true});
 new MutationObserver(()=>{if(saveButton)saveButton.disabled=!(Number(buf)>0)}).observe($('amt'),{childList:true});

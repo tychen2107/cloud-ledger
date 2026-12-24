@@ -103,6 +103,7 @@ body[data-m="rain"]{--cl:#8c9ab5;--c1:#eef2f7;--c2:#c9d6e4;--cl2:#bcc6da;--bl:#c
 .ph button{border:0;background:none;font-size:30px;color:var(--soft);cursor:pointer}
 #sb{overflow-y:auto;flex:1;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 .mnav{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0}.mnav .ml{font-size:17px;min-width:120px;text-align:center}
+.mnav.has-period{gap:6px}.mnav.has-period .ml{min-width:0;flex:1;max-width:145px;white-space:nowrap;font-size:16px}.period-switch{display:inline-flex;flex:none;border:1px solid #ecdcc4;border-radius:12px;overflow:hidden}.period-switch button{border:0;background:transparent;color:var(--ink);font:inherit;font-size:12px;padding:4px 7px;cursor:pointer}.period-switch button.on{background:#e7eff5;color:#4f788f;font-weight:bold}.mnav .mb{flex:none}
 .mb{border:1.5px solid #ecdcc4;background:#fffefb;border-radius:50%;width:34px;height:34px;font:inherit;font-size:20px;color:var(--ink);cursor:pointer}.mb:disabled{opacity:.3}
 .tabs{display:flex;gap:8px;margin-bottom:8px}.tab{flex:1;border:1.5px solid #ecdcc4;background:#fffefb;border-radius:14px;font:inherit;color:var(--soft);padding:6px 0;cursor:pointer}.tab.on{background:#e8f1fa;color:var(--ink);border-color:#d0e3f1}
 .big{text-align:center;font-size:19px;margin:8px 0 10px}
@@ -579,7 +580,7 @@ function addDel(row,r,after){
     render();if(after)after();settle('已經刪掉囉')};
   row.appendChild(b);
 }
-function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFullYear(),m:n.getMonth(),cat:null,today:false},o||{});$('sheet').hidden=false;drawSheet()}
+function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFullYear(),m:n.getMonth(),cat:null,today:false,annual:false},o||{});$('sheet').hidden=false;drawSheet()}
 function closeSheet(){$('sheet').hidden=true}
 function sheetRow(r){
   var d=new Date(r.t),row=mk('div','row');row.dataset.recordId=String(r.id);row.style.setProperty('--tint',CATS[r.c][1]);
@@ -634,36 +635,42 @@ function matchesPaymentFilters(record,filters){
   });
 }
 function drawSheet(){
-  var B=$('sb'),n=new Date(),isCur=S.y===n.getFullYear()&&S.m===n.getMonth();B.innerHTML='';
-  if(!isCur)S.today=false;
-  var nav=mk('div','mnav'),pv=mk('button','mb','‹'),nx=mk('button','mb','›'),lb=mk('span','ml',S.y+' 年 '+(S.m+1)+' 月');
-  pv.onclick=function(){S.m--;if(S.m<0){S.m=11;S.y--}S.cat=null;drawSheet()};
-  nx.onclick=function(){S.m++;if(S.m>11){S.m=0;S.y++}S.cat=null;drawSheet()};nx.disabled=isCur;
-  nav.appendChild(pv);nav.appendChild(lb);nav.appendChild(nx);B.appendChild(nav);
+  var B=$('sb'),n=new Date(),annual=S.annual===true,isCurYear=S.y===n.getFullYear(),isCur=isCurYear&&S.m===n.getMonth();B.innerHTML='';
+  if(!isCur||annual)S.today=false;
+  var nav=mk('div','mnav'+(S.mode==='backup'?'':' has-period')),pv=mk('button','mb','‹'),nx=mk('button','mb','›'),lb=mk('span','ml',(S.y-1911)+'年'+(annual?'':(S.m+1)+'月'));
+  pv.onclick=function(){if(annual){S.y--}else{S.m--;if(S.m<0){S.m=11;S.y--}}S.cat=null;drawSheet()};
+  nx.onclick=function(){if(annual){S.y++;if(S.y===n.getFullYear())S.m=Math.min(S.m,n.getMonth())}else{S.m++;if(S.m>11){S.m=0;S.y++}}S.cat=null;drawSheet()};nx.disabled=annual?isCurYear:isCur;
+  nav.appendChild(pv);nav.appendChild(lb);nav.appendChild(nx);
+  if(S.mode!=='backup'){
+    var period=mk('div','period-switch');period.setAttribute('aria-label','統計期間');
+    [['月',false],['年',true]].forEach(function(entry){var btn=mk('button',annual===entry[1]?'on':'',entry[0]);btn.type='button';btn.setAttribute('aria-pressed',String(annual===entry[1]));btn.onclick=function(){S.annual=entry[1];if(!S.annual&&S.y===n.getFullYear())S.m=Math.min(S.m,n.getMonth());S.today=false;S.cat=null;S.paymentFilters={};drawSheet()};period.appendChild(btn)});
+    nav.appendChild(period);
+  }
+  B.appendChild(nav);
   var tabs=mk('div','tabs');[['stats','統計'],['detail','明細'],['backup','備份']].forEach(function(t){var b=mk('button','tab'+(S.mode===t[0]?' on':''),t[1]);b.onclick=function(){S.mode=t[0];S.cat=null;S.paymentFilters={};drawSheet()};tabs.appendChild(b)});B.appendChild(tabs);
   if(S.mode==='backup'){drawBackup(B);return}
-  var mrs=recs.filter(function(r){var d=new Date(r.t);return d.getFullYear()===S.y&&d.getMonth()===S.m});
+  var mrs=recs.filter(function(r){var d=new Date(r.t);return d.getFullYear()===S.y&&(annual||d.getMonth()===S.m)});
   if(S.mode==='stats'){
     var tot=0,per=[0,0,0,0,0,0];mrs.forEach(function(r){tot+=r.a;per[r.c]+=r.a});
     B.appendChild(mk('div','big','支出 '+fmt(tot)+'，'+mrs.length+' 筆'));
     var top=0;per.forEach(function(v,i){if(v>per[top])top=i});
     if(tot>0)B.appendChild(mk('div','toprow','花最多的是「'+CATS[top][0]+'」，'+fmt(per[top])+'（'+Math.round(per[top]/tot*100)+'%）。點下面分類看明細'));
     var mx=Math.max.apply(null,per.concat([1]));
-    per.map(function(v,i){return [i,v]}).filter(function(p){return p[1]>0}).sort(function(a,b){return b[1]-a[1]}).forEach(function(p){B.appendChild(statRow(p[0],CATS[p[0]][0]+'　'+Math.round(p[1]/tot*100)+'%',p[1],mx,BAR[p[0]],function(){S.mode='detail';S.cat=p[0];drawSheet()}))});
-    if(!mrs.length)B.appendChild(mk('div','empty-note','這個月還沒有支出紀錄'));
+    per.map(function(v,i){return [i,v]}).filter(function(p){return p[1]>0}).sort(function(a,b){return b[1]-a[1]}).forEach(function(p){B.appendChild(statRow(p[0],CATS[p[0]][0]+'　'+Math.round(p[1]/tot*100)+'%',p[1],mx,BAR[p[0]],function(){S.mode='detail';S.cat=p[0];if(annual)S.paymentFilters={};drawSheet()}))});
+    if(!mrs.length)B.appendChild(mk('div','empty-note',annual?'這一年還沒有支出紀錄':'這個月還沒有支出紀錄'));
     drawPaymentTotals(B,mrs,'p','付款方式','#73a497');
     drawPaymentTotals(B,mrs,'f','扣款來源','#a08369');
     B.appendChild(mk('div','dh','各月支出（點一下切換）'));
-    var mm={};recs.forEach(function(r){var d=new Date(r.t),k=d.getFullYear()*12+d.getMonth();mm[k]=(mm[k]||0)+r.a});
+    var mm={};recs.forEach(function(r){var d=new Date(r.t),k=d.getFullYear()*12+d.getMonth();if(annual&&d.getFullYear()!==S.y)return;mm[k]=(mm[k]||0)+r.a});
     var ks=Object.keys(mm).map(Number).sort(function(a,b){return b-a}),m2=Math.max.apply(null,ks.map(function(k){return mm[k]}).concat([1]));
-    ks.forEach(function(k){var y=Math.floor(k/12),m=k%12;B.appendChild(statRow(null,y+' 年 '+(m+1)+' 月',mm[k],m2,'#858b98',function(){S.y=y;S.m=m;drawSheet()}))});
+    ks.forEach(function(k){var y=Math.floor(k/12),m=k%12;B.appendChild(statRow(null,(y-1911)+'年'+(m+1)+'月',mm[k],m2,'#858b98',function(){S.y=y;S.m=m;S.annual=false;drawSheet()}))});
     return;
   }
   var fc=mk('div','chips');
   function fch(label,on,fn){var b=mk('button','chip'+(on?' on':''),label);b.onclick=fn;fc.appendChild(b)}
   var filters=S.paymentFilters||(S.paymentFilters={});
   fch('全部',S.cat===null&&!S.today&&!Object.keys(filters).length,function(){S.cat=null;S.today=false;S.paymentFilters={};drawSheet()});
-  if(isCur)fch('今天',S.today,function(){S.today=true;S.cat=null;drawSheet()});
+  if(isCur&&!annual)fch('今天',S.today,function(){S.today=true;S.cat=null;drawSheet()});
   CATS.forEach(function(c,i){fch(c[0],S.cat===i,function(){S.cat=i;S.today=false;drawSheet()})});
   B.appendChild(fc);
   B.appendChild(drawPaymentFilters(mrs,filters));
@@ -677,6 +684,9 @@ function drawSheet(){
 /* 記帳日期（回頭補記、改日期） */
 var pickDate=null;
 function ymd(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
+function rocDisplay(value){const m=String(value||'').match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);return m?(m[3]?(Number(m[1])-1911)+'/'+m[2]+'/'+m[3]:(Number(m[1])-1911)+'年'+Number(m[2])+'月'):String(value||'')}
+(function(){const st=document.createElement('style');st.textContent='.cloud-roc-wrap{position:relative;display:inline-block;min-width:0;max-width:100%;width:100%}.cloud-roc-wrap>input.cloud-roc-native{color:transparent!important;width:100%;box-sizing:border-box}.cloud-roc-wrap>input.cloud-roc-native::-webkit-datetime-edit{color:transparent!important}.cloud-roc-label{position:absolute;left:10px;right:31px;top:50%;transform:translateY(-50%);pointer-events:none;color:#776858;font-size:inherit;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cloud-roc-wrap:focus-within .cloud-roc-label{color:#776858}.cloud-roc-label:empty{display:none}';document.head.append(st);let queued=false;function refresh(){queued=false;for(const el of document.querySelectorAll('input[type=date],input[type=month]')){if(el.hidden||el.closest('[hidden]'))continue;if(!el.classList.contains('cloud-roc-native')){const wrap=document.createElement('span'),label=document.createElement('span');wrap.className='cloud-roc-wrap';if(el.style.width)wrap.style.width=el.style.width;label.className='cloud-roc-label';label.setAttribute('aria-hidden','true');el.before(wrap);wrap.append(el,label);el.classList.add('cloud-roc-native')}const l=el.parentElement.querySelector('.cloud-roc-label'),v=rocDisplay(el.value)||(el.type==='month'?'選擇月份':'選擇日期');if(l&&l.textContent!==v)l.textContent=v;el.style.color='transparent'}}
+function queue(){if(!queued){queued=true;requestAnimationFrame(refresh)}}new MutationObserver(queue).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','value']});document.addEventListener('input',queue,true);document.addEventListener('change',queue,true);queue()})();
 function dlabel(d){return sameDay(d,new Date())?'今天':(d.getMonth()+1)+'/'+d.getDate()}
 function recOf(id){return recs.filter(function(x){return x.id===id})[0]}
 function atDay(v,base){var p=v.split('-'),b=new Date(base);return new Date(+p[0],+p[1]-1,+p[2],b.getHours(),b.getMinutes(),b.getSeconds()).getTime()}
@@ -694,7 +704,7 @@ function markDot(){var e=$('sbtn');if(e)e.className='sbtn'+(bkDue()?' due':'')}
 /* 備份與匯入 */
 function backupText(){
   if(!window.cloudLedgerIncomeBackup||!window.cloudLedgerRecurringBackup)throw Error('完整備份功能還沒載入，請重新開啟雲朵後再試。');
-  return JSON.stringify({app:'cloud-ledger',v:2,exported:new Date().toISOString(),recs,subs:CUS,pays:PAYC,options:optionSettings,income:window.cloudLedgerIncomeBackup(),recurring:window.cloudLedgerRecurringBackup()},null,1);
+  return JSON.stringify({app:'cloud-ledger',v:2,exported:new Date().toISOString(),recs,subs:CUS,pays:PAYC,options:optionSettings,income:window.cloudLedgerIncomeBackup(),recurring:window.cloudLedgerRecurringBackup(),card:window.cloudLedgerCardBackup?.()},null,1);
 }
 function exportBackup(say){
   var d=new Date(),name='cloud-ledger-'+d.getFullYear()+('0'+(d.getMonth()+1)).slice(-2)+('0'+d.getDate()).slice(-2)+'.json',txt;
@@ -808,11 +818,12 @@ function importBackup(t,say,fileName='備份 JSON'){
     const o=JSON.parse(t);
     if(!o||o.app!=='cloud-ledger'||o.v!=null&&![1,2].includes(o.v)||!Array.isArray(o.recs))
       throw Error('這個檔案看起來不是雲朵記帳的備份。');
-    let income=null,recurring=null;
+    let income=null,recurring=null,cardBackup=null;
     if(o.v===2){
       if(!window.cloudLedgerPlanIncomeRestore||!window.cloudLedgerPlanRecurringRestore)throw Error('完整還原功能還沒載入，請重新開啟雲朵後再試。');
       try{income=window.cloudLedgerPlanIncomeRestore(o.income);recurring=window.cloudLedgerPlanRecurringRestore(o.recurring)}catch(e){throw Error(e.message||'手動收支或排程格式不正確，沒有匯入任何資料。')}
     }
+    if(o.card!=null){if(!window.cloudLedgerPlanCardRestore)throw Error('信用卡備份還原功能未載入。');cardBackup=window.cloudLedgerPlanCardRestore(o.card)}
     const incoming=new Map(), current=new Map(recs.map(row=>[row.id,backupRecord(row)]));
     for(const raw of o.recs){
       const row=backupRecord(raw);
@@ -843,11 +854,11 @@ function importBackup(t,say,fileName='備份 JSON'){
     const title=mk('h2','','匯入前先看差異');title.id='backupDiffTitle';dialog.append(title);
     dialog.append(mk('p','',fileName));
     const labels={a:'金額',t:'日期與時間',c:'大分類',s:'細項',p:'付款方式',f:'扣款來源',n:'備註'};
-    const formatDate=t=>ymd(new Date(t))+' '+new Date(t).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
+    const formatDate=t=>rocDisplay(ymd(new Date(t)))+' '+new Date(t).toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false});
     const val=(field,value)=>field==='a'?fmt(value):field==='t'?formatDate(value):field==='c'?CATS[value][0]:value||'未填';
     const line=row=>[formatDate(row.t),CATS[row.c][0],fmt(row.a),row.n].filter(Boolean).join(' · ');
     const latest=rows=>rows.reduce((s,r)=>s==null||r.t>s?r.t:s,null);
-    const dateOrEmpty=d=>d==null?'沒有紀錄':ymd(new Date(d));
+    const dateOrEmpty=d=>d==null?'沒有紀錄':rocDisplay(ymd(new Date(d)));
     dialog.append(mk('p','','最新紀錄　目前：'+dateOrEmpty(latest([...current.values()]))+'｜備份：'+dateOrEmpty(latest([...incoming.values()]))));
     dialog.append(mk('p','','相同 '+same+' 筆會略過，只在目前帳本的 '+keep.length+' 筆會保留。'));
     const chosen=new Set();
@@ -891,7 +902,8 @@ function importBackup(t,say,fileName='備份 JSON'){
     const [recurringLabel,includeRecurring]=checkbox('加入 '+(recurring?.added.length||0)+' 個定期收支排程（保留原狀態，到期項目會補記）',true);
     if(income?.changed)dialog.append(incomeLabel);
     if(recurring?.changed)dialog.append(recurringLabel);
-    if(!only.length&&!changes.length&&settingsSame&&!income?.changed&&!recurring?.changed)dialog.append(mk('p','','沒有可匯入的差異。'));
+    const [cardLabel,includeCard]=checkbox('加入信用卡 '+(cardBackup?.addedCards.length||0)+' 張、帳單 '+(cardBackup?.addedHistory.length||0)+' 期、代刷分攤 '+(cardBackup?.addedSplits.length||0)+' 筆（原有資料保留）',true);if(cardBackup?.changed)dialog.append(cardLabel);if(cardBackup?.conflicts)dialog.append(mk('p','','信用卡備份有 '+cardBackup.conflicts+' 項與目前資料相同識別或期別重疊，保留目前資料。'));
+    if(!only.length&&!changes.length&&settingsSame&&!income?.changed&&!recurring?.changed&&!cardBackup?.changed)dialog.append(mk('p','','沒有可匯入的差異。'));
     const protector=mk('div','import-protect'), download=mk('button','option-button','下載匯入前的 JSON 備份');
     download.type='button';const [readyLabel,ready]=checkbox('我已確認備份檔下載完成',false);
     ready.disabled=true;protector.append(download,readyLabel);dialog.append(protector);
@@ -899,14 +911,14 @@ function importBackup(t,say,fileName='備份 JSON'){
     const actions=mk('div','import-actions'),cancel=mk('button','option-button','取消'),apply=mk('button','option-button','確認匯入');
     cancel.type=apply.type='button';actions.append(cancel,apply);dialog.append(actions);
     const needsBackup=()=>chosen.size>0||(!settingsSame&&includeSettings.checked&&hasCurrentSettings);
-    const checkedPlans=()=>[includeIncome.checked?income:null,includeRecurring.checked?recurring:null].filter(p=>p?.changed);
+    const checkedPlans=()=>[includeIncome.checked?income:null,includeRecurring.checked?recurring:null,includeCard.checked?cardBackup:null].filter(p=>p?.changed);
     let downloadStarted=false;
     function refreshGate(){
       const guard=needsBackup();
       protector.hidden=!guard;
       apply.disabled=!(chosen.size||only.length&&includeOnly.checked||!settingsSame&&includeSettings.checked||checkedPlans().length)||(guard&&(!downloadStarted||!ready.checked));
     }
-    includeOnly.onchange=includeSettings.onchange=includeIncome.onchange=includeRecurring.onchange=ready.onchange=refreshGate;
+    includeOnly.onchange=includeSettings.onchange=includeIncome.onchange=includeRecurring.onchange=includeCard.onchange=ready.onchange=refreshGate;
     cancel.onclick=()=>dialog.close();
     download.onclick=()=>{
       try{
@@ -928,7 +940,7 @@ function importBackup(t,say,fileName='備份 JSON'){
         const plans=checkedPlans(),written=[];
         for(const plan of plans)plan.guard();
         try{
-          for(const plan of plans){plan.write();written.push(plan)}
+          for(const plan of plans){plan.write(nextRecords);written.push(plan)}
           if(additions.length||chosen.size||!settingsSame&&includeSettings.checked)
             putImportedState(nextRecords,includeSettings.checked?merged:priorSettings,expected);
         }catch(error){
@@ -960,7 +972,7 @@ function drawBackup(B){
   var cloud=mk('button','bk','雲端同步');
   cloud.onclick=function(){window.openLedgerCloud?.()};
   B.appendChild(n);B.appendChild(cloud);B.appendChild(b1);B.appendChild(b2);B.appendChild(excel);B.appendChild(fi);
-  B.appendChild(mk('div','dh','完整備份包含支出、手動收入、投資轉出、自訂選項與定期排程。股息由股股帶入，不重複備份。匯入前會先顯示差異，保留現有紀錄。'));
+  B.appendChild(mk('div','dh','完整備份包含支出、手動收入、投資轉出、自訂選項、定期排程、信用卡摘要及代刷分攤（不含原始帳單）。股息由股股帶入，不重複備份。匯入前會先顯示差異，保留現有紀錄。'));
   B.appendChild(msg);
 }
 /* 細項與備註 */
@@ -1024,10 +1036,11 @@ function confirmEdit(){
   if(!editDraft || Number(buf)<=0)return;
   clearTimeout(baseTimer);
   var previous=recs;
-  var updated=Object.assign({},editDraft,{a:Number(buf)});
+  var updated=Object.assign({},editDraft,{a:Number(buf)}),splitPlan=null;
+  try{splitPlan=window.cloudLedgerPlanSplitEdit?.(editDraft,updated);splitPlan?.write()}catch(e){$('edit-status').textContent=e.message;return}
   recs=recs.map(function(r){return r.id===updated.id?updated:r});
   if(!save()){
-    recs=previous;
+    recs=previous;try{splitPlan?.rollback()}catch(e){}
     $('edit-status').textContent='儲存失敗，請再試一次';
     return;
   }

@@ -49,15 +49,15 @@ function stockMonths(){
  }
  return values;
 }
-function investmentSummary(ym,manualRows){
+function investmentSummary(ym,manualRows,annual=false){
  const linkedStocks=stockLinked();if(!linkedStocks&&!manualRows.length)return null;
  const box=mk('section','investment-overview');box.append(mk('div','investment-title','投資紀錄'));
  if(linkedStocks){
   const months=stockMonths();
   if(months===null)box.append(mk('small','investment-note','股票交易：等待股股開啟及授權'));
   else{
-   const r=months.get(ym)??{buyCents:0,sellCents:0},net=(r.buyCents-r.sellCents)/100;
-   if(r.buyCents===0&&r.sellCents===0)box.append(mk('small','investment-note','本月無股票交易'));
+   const r=annual?[...months.entries()].filter(([month])=>month.startsWith(ym+'-')).reduce((total,[,row])=>({buyCents:total.buyCents+row.buyCents,sellCents:total.sellCents+row.sellCents}),{buyCents:0,sellCents:0}):months.get(ym)??{buyCents:0,sellCents:0},net=(r.buyCents-r.sellCents)/100;
+   if(r.buyCents===0&&r.sellCents===0)box.append(mk('small','investment-note',annual?'本年無股票交易':'本月無股票交易'));
    else{const grid=mk('div','investment-grid');
     for(const [label,n] of [['股票買入',r.buyCents/100],['股票賣出',r.sellCents/100],[net>=0?'交易淨支出':'交易淨收入',Math.abs(net)]]){const cell=mk('div','');cell.append(mk('small','',label),mk('b','',displayCash(n)));grid.append(cell);}
     box.append(grid);
@@ -247,7 +247,7 @@ function editor(record,asInvestment=record?.cat===investment,quick=null){
 }
 function row(r){
  const e=mk('div','row income-row');e.style.setProperty('--tint','#d5eadf');
- const label=mk('div','n',catLabel(r.cat));label.append(mk('small','',r.date+' · '+(r.source==='gugu'?'來自股股有錢賺'+(r.note?' · '+r.note:''):r.note||(r.cat===investment?'手動投資轉出':'手動收入'))));
+ const label=mk('div','n',catLabel(r.cat));label.append(mk('small','',rocDisplay(r.date)+' · '+(r.source==='gugu'?'來自股股有錢賺'+(r.note?' · '+r.note:''):r.note||(r.cat===investment?'手動投資轉出':'手動收入'))));
  const outbound=r.cat===investment;if(outbound)e.classList.add('income-outbound');const art=mk('span','income-art-label');art.innerHTML=incomeArt(iconChoice(r.cat));e.append(art,label,mk('b',outbound?'':'income-green',displayCash(r.a,outbound?'−':'+')));
  if(!r.source){
   e.classList.add('income-manual');
@@ -358,20 +358,20 @@ const baseDraw=drawSheet;
 drawSheet=()=>{
  if(S.mode==='stats')S.today=false;
  baseDraw();const body=$('sb');if(S.mode==='backup'){settings(body);return}
- const ym=String(S.y)+'-'+String(S.m+1).padStart(2,'0'),day=ymd(new Date());
+ const annual=S.annual===true,ym=String(S.y)+(annual?'':'-'+String(S.m+1).padStart(2,'0')),day=ymd(new Date());
  const matches=d=>S.today?d===day:d.startsWith(ym+'-');
  const plus=incoming().filter(r=>matches(r.date)).sort((a,b)=>b.date.localeCompare(a.date));
  const minus=recs.filter(r=>matches(ymd(new Date(r.t))));
  if(S.mode==='detail'&&(S.cat!=null||Object.keys(S.paymentFilters||{}).length))return;
  const out=plus.filter(r=>r.cat===investment), incomes=plus.filter(r=>r.cat!==investment);
  const summary=totals(sum(incomes),sum(minus),S.mode==='stats'?{month:ym,rows:incomes}:null);body.querySelector('.tabs')?.after(summary);
- if(S.mode==='stats'){const investmentCard=investmentSummary(ym,out);if(investmentCard)summary.after(investmentCard);}
+ if(S.mode==='stats'){const investmentCard=investmentSummary(ym,out,annual);if(investmentCard)summary.after(investmentCard);}
  if(S.mode!=='stats'&&incomes.length){body.append(mk('div','dh','收入明細'));for(const r of incomes)body.append(row(r))}
  if(S.mode!=='stats'&&out.length){body.append(mk('div','dh','投資轉出明細'));for(const r of out)body.append(row(r))}
 };
 const baseRender=render;render=()=>{baseRender();const today=ymd(new Date()), extra=incoming().filter(r=>r.date===today);if(!extra.length)return;const l=$('list');l.querySelector('.empty-note')?.remove();$('lh').textContent='今天的明細（'+(recs.filter(r=>ymd(new Date(r.t))===today).length+extra.length)+' 筆）';for(const r of extra.slice(0,3).reverse())l.prepend(row(r));while(l.childElementCount>3)l.lastElementChild.remove()};
-exportExcel=say=>{try{const rows=[['日期','金額','大分類','細項','付款方式','扣款來源','備註','收支','來源']];
- const data=[...recs.map(r=>[ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.f,r.n,'支出','']),...incoming().map(r=>[r.date,r.a,catLabel(r.cat),'','','',r.note,r.cat===investment?'投資轉出':'收入',r.source==='gugu'?'股股有錢賺':'手動'])];
+exportExcel=say=>{try{const rows=[['日期','金額','大分類','細項','付款方式','扣款來源','備註','收支','來源','實際刷卡總額','他人分攤']];
+ const data=[...recs.map(r=>{const total=window.cloudLedgerGetSplitTotal?.(r);return [ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.f,r.n,'支出','',total??'',total!=null?Math.max(0,total-r.a):'']}),...incoming().map(r=>[r.date,r.a,catLabel(r.cat),'','','',r.note,r.cat===investment?'投資轉出':'收入',r.source==='gugu'?'股股有錢賺':'手動'])];
  rows.push(...data.sort((a,b)=>a[0].localeCompare(b[0])));download('雲朵記帳_明細_'+ymd(new Date())+'.xlsx',makeLedgerWorkbook(rows));say('已產生 Excel 明細。');
  }catch{say('無法匯出 Excel，請再試一次')}};
 let previous;function refresh(force=false){publishGoalIncome();if(quickEntry&&(quickEntry.k!==key()||!records().some(r=>r.id===quickEntry.id)))closeQuickDetails();const who=id(),snap=JSON.stringify([key(),get(key()),who,linked(),who?get(prefix+who):null,stockLinked(),who?get(stockPrefix+who):null]);if(!force&&snap===previous)return;previous=snap;if(currentMode==='income')drawIncomeChoices();render();if(!$('sheet').hidden&&!document.querySelector('.income-dialog[open]'))drawSheet()}

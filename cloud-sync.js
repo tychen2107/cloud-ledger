@@ -398,7 +398,7 @@
  }
  function decodeCard(s){
   if(!s.exists())return null;const d=s.data();
-  if(![1,2].includes(d.schema)||!Number.isSafeInteger(d.rev)||d.rev<1||typeof d.text!=='string'||d.text.length>750000)throw Error('雲端信用卡摘要格式無法確認。');
+  if(![1,2,3,4].includes(d.schema)||!Number.isSafeInteger(d.rev)||d.rev<1||typeof d.text!=='string'||d.text.length>750000)throw Error('雲端信用卡摘要格式無法確認。');
   return {rev:d.rev,data:window.cloudLedgerCardNormalizeSummary(JSON.parse(d.text))};
  }
  window.cloudLedgerCardCloudRead=async()=>{
@@ -411,7 +411,7 @@
   return fs.runTransaction(db,async tx=>{
    const remote=decodeCard(await tx.get(c.ref));if(!c.guard())throw Error('帳戶或摘要同步同意已變更。');
    if((remote?.rev||0)!==expectedRev)throw Error('其他裝置剛更新信用卡摘要，請重新同步。');
-   const rev=expectedRev+1;tx.set(c.ref,{schema:2,rev,text:encoded,updatedAt:fs.serverTimestamp()});return {rev,data};
+   const rev=expectedRev+1;tx.set(c.ref,{schema:4,rev,text:encoded,updatedAt:fs.serverTimestamp()});return {rev,data};
   });
  };
 
