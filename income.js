@@ -49,8 +49,8 @@ function stockMonths(){
  }
  return values;
 }
-function investmentSummary(ym,manualRows,annual=false){
- const linkedStocks=stockLinked();if(!linkedStocks&&!manualRows.length)return null;
+function investmentSummary(ym,manualRows,annual=false,daily=false){
+ const linkedStocks=!daily&&stockLinked();if(!linkedStocks&&!manualRows.length)return null;
  const box=mk('section','investment-overview');box.append(mk('div','investment-title','投資紀錄'));
  if(linkedStocks){
   const months=stockMonths();
@@ -356,93 +356,20 @@ function settings(body){
 }
 const baseDraw=drawSheet;
 drawSheet=()=>{
- if(S.mode==='stats')S.today=false;
  baseDraw();const body=$('sb');if(S.mode==='backup'){settings(body);return}
- const annual=S.annual===true,ym=String(S.y)+(annual?'':'-'+String(S.m+1).padStart(2,'0')),day=ymd(new Date());
- const matches=d=>S.today?d===day:d.startsWith(ym+'-');
+ const annual=S.annual===true,daily=S.daily===true,ym=String(S.y)+(annual?'':'-'+String(S.m+1).padStart(2,'0')),day=ymd(new Date(S.y,S.m,S.d||1,12));
+ const matches=d=>daily?d===day:d.startsWith(ym+'-');
  const plus=incoming().filter(r=>matches(r.date)).sort((a,b)=>b.date.localeCompare(a.date));
  const minus=recs.filter(r=>matches(ymd(new Date(r.t))));
  if(S.mode==='detail'&&(S.cat!=null||Object.keys(S.paymentFilters||{}).length))return;
  const out=plus.filter(r=>r.cat===investment), incomes=plus.filter(r=>r.cat!==investment);
- const summary=totals(sum(incomes),sum(minus),S.mode==='stats'?{month:ym,rows:incomes}:null);body.querySelector('.tabs')?.after(summary);
- if(S.mode==='stats'){const investmentCard=investmentSummary(ym,out,annual);if(investmentCard)summary.after(investmentCard);}
+ const summary=totals(sum(incomes),sum(minus),S.mode==='stats'?{month:daily?day:ym,rows:incomes}:null);body.querySelector('.tabs')?.after(summary);
+ if(S.mode==='stats'){const investmentCard=investmentSummary(ym,out,annual,daily);if(investmentCard)summary.after(investmentCard);}
  if(S.mode!=='stats'&&incomes.length){body.append(mk('div','dh','收入明細'));for(const r of incomes)body.append(row(r))}
  if(S.mode!=='stats'&&out.length){body.append(mk('div','dh','投資轉出明細'));for(const r of out)body.append(row(r))}
 };
 
-/* Daily overview is read-only and calculated from the same records as month/year.
-   No extra database records, no separate sync or restore schema. */
-const dailyCSS=mk('style');dailyCSS.textContent=`
-.hd-actions{display:flex;align-items:center;gap:5px;flex:none}.hd-actions .tg{white-space:nowrap;padding-inline:8px}
-#daily-summary-open{background:#fff9eb;border-color:#e9d9bd;color:#967e65}
-#daily-summary-dialog{box-sizing:border-box;position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,480px);max-width:100%;max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #ecdcc4;border-radius:22px 22px 0 0;background:#fffdf8;color:var(--ink);padding:0 13px max(16px,env(safe-area-inset-bottom))}
-#daily-summary-dialog::backdrop{background:#6b5a4e55}
-#daily-summary-dialog .ph{position:sticky;top:0;background:#fffdf8;z-index:1;margin-bottom:4px;padding:11px 0}
-.daily-nav{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:7px;align-items:center;margin:5px 0 10px}
-.daily-nav .mb{width:36px;min-height:36px;border-radius:50%;margin:auto;font-size:21px;line-height:1}
-.daily-nav .mb:disabled{opacity:.35;cursor:default}
-.daily-date-label{display:grid;place-items:center;position:relative;min-height:42px;border:1px solid #e6d8c4;background:#fffcf5;border-radius:12px;gap:0;padding:4px;overflow:hidden;text-align:center;cursor:pointer}
-.daily-date-label b{font-size:15px}.daily-date-label small{display:block;color:#a58e78;font-size:11px}
-#daily-summary-date{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer;font-size:16px}
-.daily-date-label:focus-within{outline:2px solid #b9cbd4;outline-offset:2px}
-.daily-caption{font-size:13px;color:var(--soft);margin:6px 0;text-align:center}
-.daily-sect{border:1px solid #e9dece;border-radius:14px;background:#fffcf6;padding:8px 10px;margin:8px 0}
-.daily-sect h3{font-size:14px;color:#927a63;margin:0 0 4px}.daily-break-row{display:grid;grid-template-columns:9px minmax(0,1fr) auto;gap:7px;align-items:center;min-height:28px;font-size:14px}
-.daily-break-row i{width:8px;height:8px;border-radius:50%}.daily-break-row span{min-width:0;overflow-wrap:anywhere}
-.daily-break-row b{white-space:nowrap;font-weight:600}
-.daily-invest{display:flex;justify-content:space-between;gap:6px;font-size:13px;border-radius:12px;padding:8px 10px;background:#f6ecdd;border:1px solid #eadcc6;margin:7px 0;color:#8c7457}
-.daily-details{border:1px solid #e8ddce;background:#fffdf7;border-radius:13px;padding:9px 11px;margin:8px 0}
-.daily-details>summary{font-size:14px;font-weight:600;cursor:pointer;color:#8c7661}
-.daily-detail-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #eee5d8}
-.daily-detail-row:first-of-type{margin-top:5px}.daily-detail-row span{font-size:14px;overflow-wrap:anywhere}.daily-detail-row small{display:block;color:#aa9785;font-size:11px;overflow-wrap:anywhere}.daily-detail-row b{font-size:14px;white-space:nowrap}
-@media(max-width:340px){.hd-actions{gap:3px}.hd-actions .tg{padding-inline:5px;font-size:11px}.hd h3{font-size:13px}}
-`;document.head.append(dailyCSS);
-let dailyState=null;
-const shiftDaily=(date,step)=>{const d=new Date(date+'T12:00:00');d.setDate(d.getDate()+step);return ymd(d)};
-function dailyOpen(){
- if(dailyState?.dialog.open)return;
- const dialog=mk('dialog');dialog.id='daily-summary-dialog';dialog.setAttribute('aria-labelledby','daily-summary-title');
- const head=mk('div','ph'),title=mk('b','','日小結'),close=mk('button','','×');title.id='daily-summary-title';close.type='button';close.setAttribute('aria-label','關閉日小結');close.onclick=()=>dialog.close();head.append(title,close);
- const nav=mk('div','daily-nav'),prev=mk('button','mb','‹'),next=mk('button','mb','›');prev.type=next.type='button';prev.setAttribute('aria-label','前一天');next.setAttribute('aria-label','後一天');
- const choose=mk('label','daily-date-label'),dateText=mk('b'),relative=mk('small'),field=mk('input');field.type='date';field.id='daily-summary-date';field.setAttribute('aria-label','選擇日小結日期');choose.append(dateText,relative,field);nav.append(prev,choose,next);
- const content=mk('div','daily-content');dialog.append(head,nav,content);document.body.append(dialog);
- dailyState={dialog,scope:key(),day:ymd(new Date()),dateText,relative,field,next,content,expanded:false};
- const select=d=>{if(!dailyState||!isDate(d)||d>ymd(new Date())){dailyDraw();return}dailyState.day=d;dailyState.expanded=false;dailyDraw()};
- prev.onclick=()=>select(shiftDaily(dailyState.day,-1));next.onclick=()=>select(shiftDaily(dailyState.day,1));field.onchange=()=>select(field.value);
- dialog.addEventListener('close',()=>{if(dailyState?.dialog===dialog)dailyState=null;dialog.remove()},{once:true});
- dialog.showModal();dailyDraw();
-}
-function dailyDraw(){
- const q=dailyState;if(!q?.dialog.open)return;
- if(q.scope!==key()){q.dialog.close();return} // no stale view when accounts change
- const today=ymd(new Date());if(q.day>today)q.day=today;
- q.dateText.textContent=rocDisplay(q.day);q.relative.textContent=q.day===today?'今天 · 點此選日期':q.day===shiftDaily(today,-1)?'昨天 · 點此選日期':'點此選日期';
- q.field.value=q.day;q.field.max=today;q.next.disabled=q.day>=today;
- const expenses=recs.filter(r=>ymd(new Date(r.t))===q.day).sort((a,b)=>b.t-a.t),allExtra=incoming().filter(r=>r.date===q.day),incomes=allExtra.filter(r=>r.cat!==investment),transfers=allExtra.filter(r=>r.cat===investment);
- const out=q.content;out.replaceChildren(totals(sum(incomes),sum(expenses),null));
- const count=expenses.length+incomes.length+transfers.length;
- out.append(mk('div','daily-caption',count?'當日共 '+count+' 筆紀錄':'這一天還沒有記帳紀錄'));
- if(transfers.length){const box=mk('div','daily-invest');box.append(mk('span','','投資轉出（另計）'),mk('b','',displayCash(sum(transfers))));out.append(box)}
- if(expenses.length){
-  const section=mk('section','daily-sect');section.append(mk('h3','','生活支出分類'));
-  const groups=new Map();for(const r of expenses)groups.set(r.c,(groups.get(r.c)||0)+r.a);
-  for(const [c,a] of [...groups.entries()].sort((a,b)=>b[1]-a[1])){const line=mk('div','daily-break-row'),dot=mk('i');dot.style.background=BAR[c]||'#b8a9a0';line.append(dot,mk('span','',CATS[c]?.[0]||'其他'),mk('b','',displayCash(a)));section.append(line)}
-  out.append(section);
- }
- const incs=breakdown(incomes);if(incs)out.append(incs);
- if(count){
-  const details=mk('details','daily-details');details.open=q.expanded;details.append(mk('summary','','當日明細（'+count+' 筆）'));
-  details.addEventListener('toggle',()=>{if(dailyState===q&&details.isConnected)q.expanded=details.open});
-  function addDetail(label,sub,value,sign=''){const line=mk('div','daily-detail-row'),text=mk('span','',label);if(sub)text.append(mk('small','',sub));line.append(text,mk('b','',displayCash(value,sign)));details.append(line)}
-  for(const r of expenses){const t=new Date(r.t);addDetail(CATS[r.c]?.[0]+(r.s?' · '+r.s:''),[t.toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit',hour12:false}),r.p,r.f,r.n].filter(Boolean).join(' · '),r.a,'−')}
-  for(const r of incomes)addDetail(catLabel(r.cat),[r.source==='gugu'?'來自股股有錢賺':'收入',r.note].filter(Boolean).join(' · '),r.a,'+');
-  for(const r of transfers)addDetail('投資轉出',r.note||'',r.a,'−');
-  out.append(details);
- }
-}
-$('daily-summary-open').onclick=dailyOpen;
-
-const baseRender=render;render=()=>{baseRender();dailyDraw();const today=ymd(new Date()), extra=incoming().filter(r=>r.date===today);if(!extra.length)return;const l=$('list');l.querySelector('.empty-note')?.remove();$('lh').textContent='今天的明細（'+(recs.filter(r=>ymd(new Date(r.t))===today).length+extra.length)+' 筆）';for(const r of extra.slice(0,3).reverse())l.prepend(row(r));while(l.childElementCount>3)l.lastElementChild.remove()};
+const baseRender=render;render=()=>{baseRender();const today=ymd(new Date()), extra=incoming().filter(r=>r.date===today);if(!extra.length)return;const l=$('list');l.querySelector('.empty-note')?.remove();$('lh').textContent='今天的明細（'+(recs.filter(r=>ymd(new Date(r.t))===today).length+extra.length)+' 筆）';for(const r of extra.slice(0,3).reverse())l.prepend(row(r));while(l.childElementCount>3)l.lastElementChild.remove()};
 exportExcel=say=>{try{const rows=[['日期','金額','大分類','細項','付款方式','扣款來源','備註','收支','來源','實際刷卡總額','他人分攤']];
  const data=[...recs.map(r=>{const total=window.cloudLedgerGetSplitTotal?.(r);return [ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.f,r.n,'支出','',total??'',total!=null?Math.max(0,total-r.a):'']}),...incoming().map(r=>[r.date,r.a,catLabel(r.cat),'','','',r.note,r.cat===investment?'投資轉出':'收入',r.source==='gugu'?'股股有錢賺':'手動'])];
  rows.push(...data.sort((a,b)=>a[0].localeCompare(b[0])));download('雲朵記帳_明細_'+ymd(new Date())+'.xlsx',makeLedgerWorkbook(rows));say('已產生 Excel 明細。');
