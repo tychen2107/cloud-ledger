@@ -1,6 +1,6 @@
-const prefix='cloud-ledger-v',shell=prefix+'59';
+const prefix='cloud-ledger-v',shell=prefix+'60';
 const entry=new URL('index.html',self.registration.scope).href;
-const files=['card-local-libraries-LICENSE.txt','card-ocr-core.wasm.js','card-ocr-worker.js','card-ocr.js','card-pdf-resources.json','card-pdf-worker.mjs','card-pdf.mjs','card-reconcile.js','chi_tra.traineddata.gz','eng.traineddata.gz','index.html','excel.js','income.js','recurring.js','quick-comfort.js','voice.js','cloud-sync.js','manifest.webmanifest','icon-192.png','icon-512.png','icon.svg','icon-maskable-512.png','apple-touch-icon.png','favicon-32.png'];
+const files=['card-local-libraries-LICENSE.txt','card-ocr-core.wasm.js','card-ocr-worker.js','card-ocr.js','card-pdf-resources.json','card-pdf-worker.mjs','card-pdf.mjs','card-reconcile.js','card-reconcile.js?v=60','chi_tra.traineddata.gz','eng.traineddata.gz','index.html','excel.js','income.js','income.js?v=60','recurring.js','quick-comfort.js','voice.js','cloud-sync.js','manifest.webmanifest','icon-192.png','icon-512.png','icon.svg','icon-maskable-512.png','apple-touch-icon.png','favicon-32.png'];
 const assets=new Set(files.map(file=>new URL(file,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(shell);
@@ -19,5 +19,5 @@ self.addEventListener('fetch',event=>{
  if(event.request.mode==='navigate'){
   event.respondWith(fetch(event.request).catch(async()=>await (await caches.open(shell)).match(entry)||Response.error()));return;
  }
- if(assets.has(url.href))event.respondWith(fetch(event.request).catch(async()=>await (await caches.open(shell)).match(url.href)||Response.error()));
+ if(assets.has(url.href))event.respondWith((async()=>{const cache=await caches.open(shell);if(url.searchParams.get('v')==='60'){const pinned=await cache.match(url.href);if(pinned)return pinned;}try{return await fetch(event.request)}catch{return await cache.match(url.href)||Response.error()}})());
 });

@@ -634,6 +634,11 @@ function matchesPaymentFilters(record,filters){
     return filters[field]===undefined||(record[field]||null)===filters[field];
   });
 }
+function ledgerPeriodMatches(date){
+  if(typeof date!=='string')return false;
+  var year=String(S.y),month=year+'-'+String(S.m+1).padStart(2,'0');
+  return S.daily===true?date===month+'-'+String(S.d||1).padStart(2,'0'):S.annual===true?date.startsWith(year+'-'):date.startsWith(month+'-');
+}
 function drawSheet(){
   var B=$('sb'),n=new Date(),annual=S.annual===true,daily=S.daily===true,isCurYear=S.y===n.getFullYear(),isCur=isCurYear&&S.m===n.getMonth();B.innerHTML='';
   var chosen=new Date(S.y,S.m,S.d||1,12),isToday=sameDay(chosen,n);
@@ -652,7 +657,7 @@ function drawSheet(){
   B.appendChild(nav);
   var tabs=mk('div','tabs');[['stats','統計'],['detail','明細'],['backup','備份']].forEach(function(t){var b=mk('button','tab'+(S.mode===t[0]?' on':''),t[1]);b.onclick=function(){S.mode=t[0];S.cat=null;S.paymentFilters={};drawSheet()};tabs.appendChild(b)});B.appendChild(tabs);
   if(S.mode==='backup'){drawBackup(B);return}
-  var mrs=recs.filter(function(r){var d=new Date(r.t);return d.getFullYear()===S.y&&(annual||d.getMonth()===S.m&&(!daily||d.getDate()===S.d))});
+  var mrs=recs.filter(function(r){return ledgerPeriodMatches(ymd(new Date(r.t)))});
   if(S.mode==='stats'){
     var tot=0,per=[0,0,0,0,0,0];mrs.forEach(function(r){tot+=r.a;per[r.c]+=r.a});
     B.appendChild(mk('div','big','支出 '+fmt(tot)+'，'+mrs.length+' 筆'));
@@ -1131,12 +1136,12 @@ $('dclr').onclick=function(){pickDate=null;syncChip();settle('改回今天了')}
 hideDet();showAmt();render();syncChip();settle(bkDue()?'已經超過一個月沒備份了，點我到備份頁存一份吧':null);
 $('say').onclick=function(){if(bkDue())openSheet('backup')};
 </script>
-<script src="income.js"></script>
+<script src="income.js?v=60"></script>
 <script src="voice.js"></script>
 <script src="cloud-sync.js"></script>
 <script src="recurring.js"></script>
 <script src="quick-comfort.js"></script>
-<script src="card-reconcile.js"></script>
+<script src="card-reconcile.js?v=60"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 const investment='投資轉出', cats=['薪水','加班費','利息','獎金','兼職','其他收入'], prefix='gugu-confirmed-dividends-v1:', grant='gugu-confirmed-dividends-enabled-v1:';
-const stockPrefix='gugu-trade-summary-v1:',stockGrant='gugu-trade-summary-enabled-v1:';
+const stockPrefix='gugu-trade-summary-v1:',stockGrant='gugu-trade-summary-enabled-v1:',stockDailyGrant='gugu-trade-daily-enabled-v1:';
 const scope=()=>window.cloudLedgerIncomeScope?.()||'guest';
 const key=()=> 'cloud-ledger-income-v1:'+scope();
 const id=()=>window.cloudLedgerDividendIdentity?.()||null;
@@ -39,25 +39,28 @@ function dividends(){
  return out;
 }
 const stockLinked=()=>id()&&get(stockGrant+id())==='1';
-function stockMonths(){
- if(!stockLinked())return null;
- const x=parse(get(stockPrefix+id()));if(!x||x.version!==1||!Array.isArray(x.months)||x.months.length>12000)return null;
+function stockProjection(field){
+ if(!stockLinked()||(field==='day'&&get(stockDailyGrant+id())!=='1'))return null;
+ const x=parse(get(stockPrefix+id()));const rows=field==='day'?x?.days:x?.months;
+ if(!x||x.version!==1||!Array.isArray(rows)||rows.length>(field==='day'?73000:12000))return null;
  const values=new Map();
- for(const r of x.months){
-  if(!r||typeof r.month!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(r.month)||values.has(r.month)||!Number.isSafeInteger(r.buyCents)||r.buyCents<0||!Number.isSafeInteger(r.sellCents)||r.sellCents<0)return null;
-  values.set(r.month,r);
+ for(const r of rows){
+  if(!r||typeof r[field]!=='string'||!(field==='day'?isDate(r[field]):/^\d{4}-(0[1-9]|1[0-2])$/.test(r[field]))||values.has(r[field])||!Number.isSafeInteger(r.buyCents)||r.buyCents<0||!Number.isSafeInteger(r.sellCents)||r.sellCents<0)return null;
+  values.set(r[field],r);
  }
  return values;
 }
+const stockMonths=()=>stockProjection('month');
+const stockDays=()=>stockProjection('day');
 function investmentSummary(ym,manualRows,annual=false,daily=false){
- const linkedStocks=!daily&&stockLinked();if(!linkedStocks&&!manualRows.length)return null;
+ const linkedStocks=stockLinked();if(!linkedStocks&&!manualRows.length)return null;
  const box=mk('section','investment-overview');box.append(mk('div','investment-title','投資紀錄'));
  if(linkedStocks){
-  const months=stockMonths();
-  if(months===null)box.append(mk('small','investment-note','股票交易：等待股股開啟及授權'));
+  const months=daily?stockDays():stockMonths();
+  if(months===null)box.append(mk('small','investment-note',daily?'日交易統計：請在兩個 App 設定同意，並開啟股股':'股票交易：等待股股開啟及授權'));
   else{
    const r=annual?[...months.entries()].filter(([month])=>month.startsWith(ym+'-')).reduce((total,[,row])=>({buyCents:total.buyCents+row.buyCents,sellCents:total.sellCents+row.sellCents}),{buyCents:0,sellCents:0}):months.get(ym)??{buyCents:0,sellCents:0},net=(r.buyCents-r.sellCents)/100;
-   if(r.buyCents===0&&r.sellCents===0)box.append(mk('small','investment-note',annual?'本年無股票交易':'本月無股票交易'));
+   if(r.buyCents===0&&r.sellCents===0)box.append(mk('small','investment-note',daily?'本日無股票交易':annual?'本年無股票交易':'本月無股票交易'));
    else{const grid=mk('div','investment-grid');
     for(const [label,n] of [['股票買入',r.buyCents/100],['股票賣出',r.sellCents/100],[net>=0?'交易淨支出':'交易淨收入',Math.abs(net)]]){const cell=mk('div','');cell.append(mk('small','',label),mk('b','',displayCash(n)));grid.append(cell);}
     box.append(grid);
@@ -341,9 +344,9 @@ function settings(body){
  info.textContent=!id()?'請用相同 Google 帳號登入兩個 App，並啟用雲朵的雲端帳本。':!linked()?'連結後會在同一個瀏覽器自動顯示已入帳股息，不會另存第二筆。':dividends()===null?'請在同一瀏覽器開啟並解鎖股股有錢賺，以相同 Google 帳號登入，在股股設定同意帶入雲朵。':'已帶入 '+dividends().length+' 筆已確認的股息；金額以股股為準。';
  link.onclick=()=>{const uid=id();if(!uid)return;const old=linked();if(!put(grant+uid,old?null:'1')){msg.textContent='連結設定沒有儲存成功。';return}if(old)put(prefix+uid,null);refresh(true)};
  const oldTools=mk('details');oldTools.append(mk('summary','','單獨備份／還原手動收支'),exportBtn,importBtn,f);el.append(mk('div','dh','股息連結'),link,mk('p','option-label','請使用相同 Google 帳號連動。'),info,oldTools,msg);body.append(el);
- const stockEl=mk('div','income-link'),stockButton=mk('button','option-button',stockLinked()?'取消交易統計連結':'連結股股交易統計'),stockInfo=mk('p','option-label');
- stockButton.disabled=!id();stockInfo.textContent=!id()?'請先用相同 Google 帳號登入兩個 App。':!stockLinked()?'另行授權，只讀取每月買賣交割總額，不影響收支。':stockMonths()===null?'請在同一瀏覽器開啟並解鎖股股，於設定同意帶入交易統計。':'已連結股股每月交易總額。';
- stockButton.onclick=()=>{const who=id();if(!who)return;try{if(stockLinked()){localStorage.removeItem(stockGrant+who);localStorage.removeItem(stockPrefix+who);}else localStorage.setItem(stockGrant+who,'1');refresh(true);}catch{stockInfo.textContent='連結設定儲存失敗。';}};stockEl.append(mk('div','dh','股票交易統計連結'),stockButton,mk('p','option-label','請使用相同 Google 帳號連動。'),stockInfo);body.append(stockEl);
+ const stockEl=mk('div','income-link'),stockButton=mk('button','option-button',stockLinked()?'取消交易統計連結':'連結日／月／年交易統計'),stockInfo=mk('p','option-label');
+ stockButton.disabled=!id();stockInfo.textContent=!id()?'請先用相同 Google 帳號登入兩個 App。':!stockLinked()?'另行授權，只讀取日／月／年買賣交割總額，不影響收支。':stockMonths()===null?'請在同一瀏覽器開啟並解鎖股股，於設定同意帶入交易統計。':stockDays()===null?'月／年已連結，日統計需兩邊另行同意。':'已連結股股日／月／年交易總額。';
+ stockButton.onclick=()=>{const who=id();if(!who)return;try{if(stockLinked()){localStorage.removeItem(stockGrant+who);localStorage.removeItem(stockDailyGrant+who);localStorage.removeItem(stockPrefix+who);}else{localStorage.setItem(stockGrant+who,'1');localStorage.setItem(stockDailyGrant+who,'1');}refresh(true);}catch{stockInfo.textContent='連結設定儲存失敗。';}};stockEl.append(mk('div','dh','股票交易統計連結'),stockButton,mk('p','option-label','請使用相同 Google 帳號連動。'),stockInfo);if(stockLinked()&&get(stockDailyGrant+id())!=='1'){const dailyButton=mk('button','option-button','加入日交易統計');dailyButton.type='button';dailyButton.onclick=()=>{const who=id();if(!who)return;try{localStorage.setItem(stockDailyGrant+who,'1');refresh(true)}catch{stockInfo.textContent='連結設定儲存失敗。'}};stockEl.append(dailyButton)}body.append(stockEl);
  const goalEl=mk('div','income-link'),goalButton=mk('button','option-button',id()&&get(goalApproval+id())==='1'?'停止收入連動':'允許億起有錢連動'),goalInfo=mk('p','option-label');
  goalButton.disabled=!id();
  goalInfo.textContent=id()&&get(goalApproval+id())==='1'?'已允許；只傳送億起有錢選定的手動收入，不傳備註或支出。':'只供存錢目標使用，不影響收支或小金庫。';
@@ -358,13 +361,13 @@ const baseDraw=drawSheet;
 drawSheet=()=>{
  baseDraw();const body=$('sb');if(S.mode==='backup'){settings(body);return}
  const annual=S.annual===true,daily=S.daily===true,ym=String(S.y)+(annual?'':'-'+String(S.m+1).padStart(2,'0')),day=ymd(new Date(S.y,S.m,S.d||1,12));
- const matches=d=>daily?d===day:d.startsWith(ym+'-');
+ const matches=d=>typeof ledgerPeriodMatches==='function'?ledgerPeriodMatches(d):daily?d===day:S.today?d===ymd(new Date()):d.startsWith(ym+'-');
  const plus=incoming().filter(r=>matches(r.date)).sort((a,b)=>b.date.localeCompare(a.date));
  const minus=recs.filter(r=>matches(ymd(new Date(r.t))));
  if(S.mode==='detail'&&(S.cat!=null||Object.keys(S.paymentFilters||{}).length))return;
  const out=plus.filter(r=>r.cat===investment), incomes=plus.filter(r=>r.cat!==investment);
  const summary=totals(sum(incomes),sum(minus),S.mode==='stats'?{month:daily?day:ym,rows:incomes}:null);body.querySelector('.tabs')?.after(summary);
- if(S.mode==='stats'){const investmentCard=investmentSummary(ym,out,annual,daily);if(investmentCard)summary.after(investmentCard);}
+ if(S.mode==='stats'){const investmentCard=investmentSummary(daily?day:ym,out,annual,daily);if(investmentCard)summary.after(investmentCard);}
  if(S.mode!=='stats'&&incomes.length){body.append(mk('div','dh','收入明細'));for(const r of incomes)body.append(row(r))}
  if(S.mode!=='stats'&&out.length){body.append(mk('div','dh','投資轉出明細'));for(const r of out)body.append(row(r))}
 };
@@ -374,9 +377,9 @@ exportExcel=say=>{try{const rows=[['日期','金額','大分類','細項','付�
  const data=[...recs.map(r=>{const total=window.cloudLedgerGetSplitTotal?.(r);return [ymd(new Date(r.t)),r.a,CATS[r.c][0],r.s,r.p,r.f,r.n,'支出','',total??'',total!=null?Math.max(0,total-r.a):'']}),...incoming().map(r=>[r.date,r.a,catLabel(r.cat),'','','',r.note,r.cat===investment?'投資轉出':'收入',r.source==='gugu'?'股股有錢賺':'手動'])];
  rows.push(...data.sort((a,b)=>a[0].localeCompare(b[0])));download('雲朵記帳_明細_'+ymd(new Date())+'.xlsx',makeLedgerWorkbook(rows));say('已產生 Excel 明細。');
  }catch{say('無法匯出 Excel，請再試一次')}};
-let previous;function refresh(force=false){publishGoalIncome();if(quickEntry&&(quickEntry.k!==key()||!records().some(r=>r.id===quickEntry.id)))closeQuickDetails();const who=id(),snap=JSON.stringify([key(),get(key()),who,linked(),who?get(prefix+who):null,stockLinked(),who?get(stockPrefix+who):null]);if(!force&&snap===previous)return;previous=snap;if(currentMode==='income')drawIncomeChoices();render();if(!$('sheet').hidden&&!document.querySelector('.income-dialog[open]'))drawSheet()}
+let previous;function refresh(force=false){publishGoalIncome();if(quickEntry&&(quickEntry.k!==key()||!records().some(r=>r.id===quickEntry.id)))closeQuickDetails();const who=id(),snap=JSON.stringify([key(),get(key()),who,linked(),who?get(prefix+who):null,stockLinked(),who?get(stockDailyGrant+who):null,who?get(stockPrefix+who):null]);if(!force&&snap===previous)return;previous=snap;if(currentMode==='income')drawIncomeChoices();render();if(!$('sheet').hidden&&!document.querySelector('.income-dialog[open]'))drawSheet()}
 window.cloudLedgerRefreshIncome=refresh;
-addEventListener('storage',e=>{if(!e.key||e.key.startsWith(prefix)||e.key.startsWith(grant)||e.key.startsWith(stockPrefix)||e.key.startsWith(stockGrant)||e.key.startsWith(goalRequest)||e.key.startsWith(goalApproval)||e.key===key())refresh()});
+addEventListener('storage',e=>{if(!e.key||e.key.startsWith(prefix)||e.key.startsWith(grant)||e.key.startsWith(stockPrefix)||e.key.startsWith(stockGrant)||e.key.startsWith(stockDailyGrant)||e.key.startsWith(goalRequest)||e.key.startsWith(goalApproval)||e.key===key())refresh()});
 addEventListener('focus',()=>refresh());document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 refresh(true);
 })();

@@ -304,7 +304,7 @@ const layoutTail=new RegExp('(?:\\s|^)(?:[*＊]{2,})?(\\d{4})\\s+('+currencyCode
 const feeTail=new RegExp('^(.*?(?:跨國交易手續費|國外交易手續費|國外交易服務費|海外交易手續費|海外刷卡手續費|跨境交易手續費|國際交易手續費))\\s*([A-Z]{3})\\s*\\$?\\s*('+amountNumber+')$','i');
 function parseRows(text,start,end){
  const out=[];for(const raw of text.split(/\r?\n/)){
-  let line=raw.normalize('NFKC').replace(/\s*\|\s*/g,' ').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/g,'').trim().replace(/\s+/g,' ').replace(/(\d)\s*([/年月])\s*(?=\d)/g,'$1$2').replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,').replace(/[−–]/g,'-');
+  let line=raw.normalize('NFKC').replace(/\s*\|\s*/g,' ').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ufffd]/g,'').trim().replace(/\s+/g,' ').replace(/(\d)\s*([/年月])\s*(?=\d)/g,'$1$2').replace(/(\d)\s*,\s*(?=\d{3}(?:\D|$))/g,'$1,').replace(/[−–]/g,'-').replace(/(^|[\s$])[—‐‑﹣－](?=\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?\s*元?$)/g,'$1-');
   const d=line.match(dateRE);if(!d)continue;
   const date=normalizedDate(d[1],start,end);if(!date||days(date,start)<-60||days(date,end)>30)continue;
   line=line.slice(d[0].length).trim().replace(/^[“”"'|]+\s*(?=\d)/,'');const date2=line.match(dateRE);if(date2)line=line.slice(date2[0].length).trim();
@@ -336,7 +336,9 @@ async function ocr(image,token,status){
   let best='',bestScore=-1;
   const first=bmp&&bmp.width>=1000&&bmp.width<=2600?image:source,second=first===image?source:image;for(const [src,mode] of [[first,'6'],[second,'6'],[source,'3'],[source,'11']]){
    if(bestScore>=1000)break;
-   guard(token);await ocrWorker.setParameters({tessedit_pageseg_mode:mode});const res=await ocrWorker.recognize(src);guard(token);
+   guard(token);await ocrWorker.setParameters({tessedit_pageseg_mode:mode});const blob=src instanceof Blob?src:src?.tagName==='CANVAS'?await new Promise((resolve,reject)=>src.toBlob(v=>v?resolve(v):reject(Error('無法讀取圖片。')),'image/png')):null;
+   const payload=blob?new Uint8Array(await blob.arrayBuffer()):src;guard(token);
+   const res=await ocrWorker.recognize(payload);guard(token);
    const value=res.data.text||'',count=parseRows(value,run.start,run.end).length,score=count*1000+(res.data.confidence||0);
    if(score>bestScore){best=value;bestScore=score}
    if(count>0&&mode==='6')break;
