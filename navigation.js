@@ -1,10 +1,10 @@
-/* V61: same-document Back coordination; UI state only, no ledger writes. */
+/* V62: real history entries for each opened layer; UI state only, no ledger writes. */
 (()=>{
 'use strict';
 const token='cloud-back-'+Math.random().toString(36).slice(2);
 const $id=id=>document.getElementById(id);
 const sheet=$id('sheet'), body=$id('sb');
-let markerPending=false,handling=false,queued=false,kind=null,last=null,trail=[],editParent=null,restoring=false;
+let markerPending=false,handling=false,queued=false,kind=null,last=null,trail=[],editParent=null,restoring=false,activeDepth=0;
 let scope=scopeKey();
 const dialogs=[];
 const dirty=new WeakSet();
@@ -16,8 +16,24 @@ function checkScope(){
  return false;
 }
 function visible(el){return !!el&&!el.hidden}
-function marker(){return history.state?.cloudLedgerBack===token}
-function ensure(){if(marker()||markerPending)return;try{history.pushState({...history.state,cloudLedgerBack:token},'',location.href)}catch(_){}}
+function historyDepth(){
+ const state=history.state;return state?.cloudLedgerBack===token&&Number.isSafeInteger(state.cloudLedgerDepth)?state.cloudLedgerDepth:0;
+}
+function goDepth(delta){
+ if(!delta)return;
+ markerPending=true;history.go(delta);
+}
+function alignHistory(){
+ if(handling||markerPending)return;
+ const want=layerDepth(),current=historyDepth();
+ activeDepth=current;
+ if(want<current){goDepth(want-current);return}
+ // Create entries while the user opens layers, not after a hardware Back.
+ for(let level=current+1;level<=want;level++){
+  history.pushState({...history.state,cloudLedgerBack:token,cloudLedgerDepth:level},'',location.href);
+  activeDepth=level;
+ }
+}
 function openDialogs(){
  for(let i=dialogs.length-1;i>=0;i--)if(!dialogs[i].isConnected||!dialogs[i].open)dialogs.splice(i,1);
  for(const d of document.querySelectorAll('dialog[open]'))if(!dialogs.includes(d))dialogs.push(d);
@@ -27,8 +43,16 @@ function topDialog(){return openDialogs().at(-1)}
 function shortcut(){return $id('cloud-shortcut-shelf')}
 function modeButton(){return document.querySelector('.income-mode .chip.on')}
 function nonExpense(){const el=modeButton();return el&&el.textContent.trim()!=='支出'}
-function layers(){
- return Boolean(topDialog()||!sheet.hidden||editDraft||visible($id('det'))||visible(document.querySelector('.income-saved-details'))||shortcut()?.open||nonExpense()||buf);
+function layerDepth(){
+ let n=0;
+ if(editDraft)n=editParent?editParent.trail.length+2:1;
+ else if(visible($id('det'))||visible(document.querySelector('.income-saved-details'))||shortcut()?.open||nonExpense()||buf)n=1;
+ if(!sheet.hidden){
+  n+=1+trail.length;
+  if(body.querySelector('form.option-editor:not([hidden])'))n++;
+  if(body.querySelector('.income-total-toggle[aria-expanded="true"]'))n++;
+ }
+ return n+openDialogs().length;
 }
 function sync(){
  queued=false;checkScope();
@@ -36,9 +60,7 @@ function sync(){
  const glyph=nested?'‹':'×',label=nested?'返回上一頁':'關閉';
  if(sx.textContent!==glyph)sx.textContent=glyph;
  if(sx.getAttribute('aria-label')!==label)sx.setAttribute('aria-label',label);
- if(handling||markerPending)return;
- if(layers())ensure();
- else if(marker()){markerPending=true;history.back()}
+ alignHistory();
 }
 function queue(){if(!queued){queued=true;queueMicrotask(sync)}}
 const snapshot=()=>JSON.parse(JSON.stringify({...S,paymentFilters:S?.paymentFilters||{}}));
@@ -51,10 +73,10 @@ function restore(entry){
 function begin(next){
  checkScope();
  if(sheet.hidden||kind!==next){trail=[];last=null}
- kind=next;ensure();
+ kind=next;
 }
 window.cloudLedgerBeginSheet=begin;
-window.cloudLedgerPushOptionStep=function(callback){checkScope();if(kind==='options'&&!restoring)trail.push({callback,scroll:scroller().scrollTop});ensure()};
+window.cloudLedgerPushOptionStep=function(callback){checkScope();if(kind==='options'&&!restoring)trail.push({callback,scroll:scroller().scrollTop});alignHistory()};
 function optionBack(){
  const old=trail.pop();if(!old?.callback)return false;
  restoring=true;try{old.callback();scroller().scrollTop=old.scroll||0}finally{restoring=false}return true;
@@ -66,10 +88,10 @@ window.cloudLedgerRememberEditParent=function(){
 window.cloudLedgerClearEditParent=()=>{editParent=null};
 window.cloudLedgerRestoreEditParent=function(){
  const p=editParent;editParent=null;if(!p||p.scope!==scopeKey())return false;
- trail=p.trail;restore(p.current);ensure();return true;
+ trail=p.trail;restore(p.current);queue();return true;
 };
 const nativeOpen=openSheet;
-openSheet=function(...args){begin('ledger');const result=nativeOpen.apply(this,args);queue();return result};
+openSheet=function(...args){begin('ledger');const result=nativeOpen.apply(this,args);alignHistory();queue();return result};
 const nativeDraw=drawSheet;
 drawSheet=function(...args){
  checkScope();
@@ -78,9 +100,9 @@ drawSheet=function(...args){
   const now=capture();
   if(kind===null)kind='ledger';
   if(last&&!restoring&&key(last.state)!==key(now.state)){last.scroll=now.scroll;trail.push(last)}
-  last=now;ensure();
+  last=now;
  }
- const result=nativeDraw.apply(this,args);if(!sheet.hidden&&kind==='ledger')last=capture();queue();return result;
+ const result=nativeDraw.apply(this,args);if(!sheet.hidden&&kind==='ledger')last=capture();alignHistory();queue();return result;
 };
 const nativeClose=closeSheet;
 closeSheet=function(...args){const result=nativeClose.apply(this,args);trail=[];kind=null;last=null;queue();return result};
@@ -121,9 +143,16 @@ function backOne(){
  if(buf){if(!confirm('金額還沒記帳，確定清除？'))return;buf='';fresh=false;showAmt();settle()}
 }
 function onBack(){
+ const landed=historyDepth(),prior=activeDepth;
+ activeDepth=landed;
  if(markerPending){markerPending=false;queue();return}
- if(marker())return;
- handling=true;try{backOne()}finally{handling=false;queue()}
+ if(landed>=prior){queue();return} // stale Forward entries do not reopen financial views.
+ handling=true;try{backOne()}finally{handling=false}
+ const want=layerDepth();
+ // A declined warning (or a substep inside a native dialog) still owns its
+ // existing entry. Reuse that entry instead of pushState from popstate.
+ if(want>landed&&want<=prior){goDepth(want-landed);return}
+ queue();
 }
 window.addEventListener('popstate',onBack);
 document.addEventListener('cancel',e=>{
