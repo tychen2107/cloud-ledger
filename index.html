@@ -359,7 +359,7 @@ function render(){markDot();
     var d=new Date(r.t),row=document.createElement('div');row.className='row';
     var hm=(showAll?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
     row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+(r.f?'<em class="pm">'+esc(r.f)+'</em>':'')+'<small>'+hm+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
-    row.onclick=function(){startEdit(r)};addDel(row,r);
+    row.onclick=function(){window.cloudLedgerClearEditParent?.();startEdit(r)};addDel(row,r);
     L.appendChild(row);
   });
 }
@@ -455,19 +455,20 @@ function drawOptions(r,key,box,expanded,onChange){
   var more=mk('button','option-button option-more','更多'+title);
   if(field==='f'&&!rows.some(function(row){return !row.hidden}))more.textContent='新增或管理扣款來源';
   more.onclick=function(){
+    window.cloudLedgerBeginSheet?.('options');
     function showMenu(managing){
       var body=$('sb');
       body.replaceChildren(mk('div','big',managing?'管理'+title:title));
       $('sheet').hidden=false;
       if(managing){
-        drawOptionManager(key,body,function(){showMenu(false)},function(){drawOptions(r,key,box,true,onChange)});
+        drawOptionManager(key,body,function(){if(!window.cloudLedgerOptionBack?.())showMenu(false)},function(){drawOptions(r,key,box,true,onChange)});
         return;
       }
       optionsFor(key).filter(function(row){return !row.hidden}).forEach(function(row){
         body.appendChild(optionButton(r,key,row,function(){choose(row.name,true)}));
       });
       var manage=mk('button','option-button option-more','管理'+title);
-      manage.onclick=function(){showMenu(true)};
+      manage.onclick=function(){window.cloudLedgerPushOptionStep?.(function(){showMenu(false)});showMenu(true)};
       body.appendChild(manage);
     }
     showMenu(field==='f'&&!optionsFor(key).some(function(row){return !row.hidden}));
@@ -475,6 +476,7 @@ function drawOptions(r,key,box,expanded,onChange){
   box.appendChild(more);
 }
 function openOptionSettings(){
+  window.cloudLedgerBeginSheet?.('options');
   var body=$('sb');
   body.replaceChildren(mk('div','big','管理選項'));
   $('sheet').hidden=false;
@@ -482,9 +484,10 @@ function openOptionSettings(){
   function addSection(label,key){
     var button=mk('button','option-button',label);
     button.onclick=function(){
+      window.cloudLedgerPushOptionStep?.(openOptionSettings);
       body.replaceChildren(mk('div','big',label));
       body.scrollTop=0;
-      drawOptionManager(key,body,openOptionSettings,function(){
+      drawOptionManager(key,body,function(){if(!window.cloudLedgerOptionBack?.())openOptionSettings()},function(){
         if(detId!==null)showDet(detId);
       });
     };
@@ -585,7 +588,7 @@ function closeSheet(){$('sheet').hidden=true}
 function sheetRow(r){
   var d=new Date(r.t),row=mk('div','row');row.dataset.recordId=String(r.id);row.style.setProperty('--tint',CATS[r.c][1]);
   row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+(r.f?'<em class="pm">'+esc(r.f)+'</em>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
-  row.onclick=function(){closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
+  row.onclick=function(){window.cloudLedgerRememberEditParent?.();closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
 }
 function statRow(i,label,val,max,color,fn){
   var d=mk('div','sr');d.innerHTML=(i===null?'':ico(i))+'<div class="sn"><div class="sl"><span>'+label+'</span><b>'+fmt(val)+(i===null?'':' ›')+'</b></div><div class="bt"><i style="width:'+Math.max(3,Math.round(val/max*100))+'%;background:'+color+'"></i></div></div>';
@@ -1052,7 +1055,7 @@ function confirmEdit(){
     $('edit-status').textContent='儲存失敗，請再試一次';
     return;
   }
-  finishEdit();render();
+  finishEdit();window.cloudLedgerClearEditParent?.();render();
   $('edit-status').textContent='修改已儲存';
   face('happy','改好囉');
   baseTimer=setTimeout(settle,2000);
@@ -1074,10 +1077,10 @@ function banner(){
     return;
   }
   e.innerHTML='<span>修改紀錄</span><button id="ec">取消</button><button id="ed">刪除</button><button id="eok">確認修改</button>';
-  $('ec').onclick=function(){finishEdit();$('edit-status').textContent='';settle()};
+  $('ec').onclick=function(){finishEdit();$('edit-status').textContent='';settle();window.cloudLedgerRestoreEditParent?.()};
   $('ed').onclick=function(){
     var before=recs;recs=recs.filter(function(x){return x.id!==editId});
-    if(!save()){recs=before;$('edit-status').textContent='未能儲存刪除，原紀錄保留。';return}finishEdit();render();settle('已經刪掉囉');
+    if(!save()){recs=before;$('edit-status').textContent='未能儲存刪除，原紀錄保留。';return}finishEdit();window.cloudLedgerClearEditParent?.();render();settle('已經刪掉囉');
   };
   $('eok').onclick=confirmEdit;
   updateEditControls();
@@ -1141,7 +1144,8 @@ $('say').onclick=function(){if(bkDue())openSheet('backup')};
 <script src="cloud-sync.js"></script>
 <script src="recurring.js"></script>
 <script src="quick-comfort.js"></script>
-<script src="card-reconcile.js?v=60"></script>
+<script src="card-reconcile.js?v=61"></script>
+<script src="navigation.js?v=61"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 </body>
 </html>

@@ -106,6 +106,16 @@ const style=E('style');style.textContent=`
 const dialog=E('dialog');dialog.id='card-reconcile-dialog';dialog.setAttribute('aria-labelledby','card-title');
 const head=E('div','card-head'), title=E('strong','','信用卡帳單');title.id='card-title';
 head.append(title,makeBtn('×',()=>dialog.close()));const body=E('div','card-body');dialog.append(head,body);document.body.append(dialog);
+// Match the existing in-dialog return controls, including draft confirmation.
+dialog.cloudLedgerBack=()=>{
+ if(!sameScope()){dialog.close();return}
+ if(passwordPending){passwordPending.cancel();return}
+ if(viewMode==='home'){dialog.close();return}
+ if(viewMode==='edit-card'){if(confirm('尚未儲存信用卡設定，確定返回管理？'))manage();return}
+ if(viewMode==='edit-summary'||viewMode==='begin'){if(confirm('尚未儲存這次設定，確定返回帳單？'))home();return}
+ if(run){back();return}
+ home();
+};
 dialog.addEventListener('close',()=>{if(!dialog.open)clean()});dialog.addEventListener('cancel',()=>{});setInterval(()=>{if(dialog.open&&!sameScope())dialog.close()},350);
 function open(){if(dialog.open)return;clean();scope=key();try{data=localSummary(read())}catch(e){scope=null;alert('信用卡資料格式無法確認，原資料仍保留。'+e.message);return}run=null;expandedMonths=new Set([overviewMonth]);dialog.showModal();home();scheduleCardSync(50)}
 function clear(titleText){demand();title.textContent=titleText;body.replaceChildren();dialog.scrollTop=0}
