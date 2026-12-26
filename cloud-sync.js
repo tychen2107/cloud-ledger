@@ -16,6 +16,14 @@
  const dbPath='cloudLedgerAccounts';
  const partSize=160000,maxParts=12;
  const storage=localStorage;
+  const photoRef=id=>fs.doc(db,dbPath,uid,'photos',id);
+  window.cloudLedgerPhotoRemote={
+   ready:()=>Boolean(db&&uid&&onlineUser?.uid===uid&&navigator.onLine),
+   uid:()=>uid,
+   put:(id,data)=>fs.setDoc(photoRef(id),{schema:1,contentType:'image/jpeg',data,updatedAt:fs.serverTimestamp()}),
+   get:async id=>{const s=await fs.getDocFromServer(photoRef(id));return s.exists()?s.data().data:null},
+   del:id=>fs.deleteDoc(photoRef(id))
+  };
  const copy=x=>JSON.parse(JSON.stringify(x));
  const signature=x=>JSON.stringify(x);
  const same=(a,b)=>signature(a)===signature(b);
@@ -31,7 +39,7 @@
       !Number.isInteger(row.c)||row.c<0||row.c>5||!Number.isFinite(row.t)||!Number.isFinite(new Date(row.t).getTime()))
      throw Error('帳本有無效或重複的交易；未同步原始資料。');
    for(const field of ['s','p','f','n']) if(row[field]!=null&&typeof row[field]!=='string')throw Error('交易的文字欄位格式不正確。');
-   data.recs.push({id:row.id,a:row.a,c:row.c,t:row.t,s:row.s??null,p:row.p??null,f:row.f??null,n:row.n??''});
+   data.recs.push({id:row.id,a:row.a,c:row.c,t:row.t,s:row.s??null,p:row.p??null,f:row.f??null,n:row.n??'',...(row.ph&&typeof row.ph==='object'?{ph:{...row.ph}}:{})});
    ids.add(row.id);
   }
   data.recs.sort((a,b)=>a.t-b.t||a.id-b.id);

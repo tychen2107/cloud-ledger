@@ -323,7 +323,7 @@ window.cloudLedgerTogglePrivacy=function(){privacyAmounts=!privacyAmounts;try{se
 window.cloudLedgerDisplayAmount=function(s){return privacyAmounts?'****':s};
 function fmt(n){return window.cloudLedgerDisplayAmount('$'+n.toLocaleString('en-US'))}
 function photoGlyph(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>'}
-function openPhoto(r){if(!r||!r.photo)return;var d=$('photo-preview'),img=$('photo-preview-image');img.src=r.photo;if(!d.open)d.showModal()}
+function openPhoto(r){if(r&&r.ph){window.cloudLedgerPhotos?.view(r);return}if(!r||!r.photo)return;var d=$('photo-preview'),img=$('photo-preview-image');img.src=r.photo;if(!d.open)d.showModal()}
 $('photo-preview-close').onclick=function(){$('photo-preview').close();$('photo-preview-image').removeAttribute('src')};
 $('photo-preview').addEventListener('click',function(e){if(e.target===$('photo-preview')){$('photo-preview').close();$('photo-preview-image').removeAttribute('src')}});
 function paymentMeta(r){return [r.p,r.f].filter(Boolean).join(' · ')}
@@ -378,7 +378,7 @@ function render(){markDot();
   list.forEach(function(r){
     var d=new Date(r.t),row=document.createElement('div');row.className='row';
     var hm=(showAll?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.s?'<em>'+esc(r.s)+'</em>':'')+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+hm+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
+    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n"><div class="l1">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+'</div>'+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+hm+(r.ph||r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
     var photoButton=row.querySelector('.photo-mark');if(photoButton)photoButton.onclick=function(e){e.stopPropagation();openPhoto(r)};row.onclick=function(){window.cloudLedgerClearEditParent?.();startEdit(r)};addDel(row,r);
     L.appendChild(row);
   });
@@ -607,7 +607,7 @@ function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFu
 function closeSheet(){$('sheet').hidden=true}
 function sheetRow(r){
   var d=new Date(r.t),row=mk('div','row');row.dataset.recordId=String(r.id);row.style.setProperty('--tint',CATS[r.c][1]);
-  row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.s?'<em>'+esc(r.s)+'</em>':'')+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
+  row.innerHTML=ico(r.c)+'<div class="n"><div class="l1">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+'</div>'+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.ph||r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
   var photoButton=row.querySelector('.photo-mark');if(photoButton)photoButton.onclick=function(e){e.stopPropagation();openPhoto(r)};row.onclick=function(){window.cloudLedgerRememberEditParent?.();closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
 }
 function statRow(i,label,val,max,color,fn){
@@ -767,6 +767,7 @@ function backupScope(){
 function backupOptions(){
   return {subs:CUS,pays:PAYC,options:optionSettings};
 }
+function cleanPh(p){const o={};for(const k of ['d','g'])if(Number.isSafeInteger(p?.[k])&&p[k]>0)o[k]=p[k];return Object.keys(o).length?{ph:o}:{}}
 function backupRecord(row){
   if(!row||!Number.isSafeInteger(row.id)||row.id<=0||!Number.isFinite(row.a)||row.a<0||
      !Number.isInteger(row.c)||row.c<0||row.c>=CATS.length)throw Error('備份有無效的交易，未匯入。');
@@ -777,7 +778,7 @@ function backupRecord(row){
     if(value!=null&&typeof value!=='string')throw Error('備份有無效的文字欄位，未匯入。');
     return value||'';
   };
-  return {id:row.id,a:row.a,c:row.c,t,s:text('s')||null,p:text('p')||null,f:text('f')||null,n:text('n')};
+  return {id:row.id,a:row.a,c:row.c,t,s:text('s')||null,p:text('p')||null,f:text('f')||null,n:text('n'),...cleanPh(row.ph)};
 }
 const importOptionKeys=['p','f','0','1','2','3','4','5'];
 const importGuestKeys=['cloud-ledger-subs','cloud-ledger-pays','cloud-ledger-options-v1','cloud-ledger-v1'];
@@ -998,11 +999,11 @@ function drawBackup(B){
   excel.onclick=function(){exportExcel(say)};
   fi.type='file';fi.accept='.json,application/json';fi.hidden=true;
   b1.onclick=function(){exportBackup(say)};b2.onclick=function(){fi.click()};
-  fi.onchange=function(){var f=fi.files[0],scope=window.cloudLedgerViewEpoch?.();if(!f)return;if(f.size>25e6){say('備份檔太大，無法安全讀取。');fi.value='';return}var rd=new FileReader();rd.onload=function(){if(scope!==window.cloudLedgerViewEpoch?.())return alert('帳本已切換，請重新選擇備份檔。');importBackup(String(rd.result),say,f.name)};rd.readAsText(f);fi.value=''};
+  fi.onchange=function(){var f=fi.files[0],scope=window.cloudLedgerViewEpoch?.();if(!f)return;if(f.size>200e6){say('備份檔太大，無法安全讀取。');fi.value='';return}var rd=new FileReader();rd.onload=function(){if(scope!==window.cloudLedgerViewEpoch?.())return alert('帳本已切換，請重新選擇備份檔。');window.cloudLedgerPhotos?.restore(String(rd.result)).catch(function(){alert('備份裡的照片沒有全部還原。')});importBackup(String(rd.result),say,f.name)};rd.readAsText(f);fi.value=''};
   n.dataset.cloudBackupCount='';
   var cloud=mk('button','bk','雲端同步');
   cloud.onclick=function(){window.openLedgerCloud?.()};
-  B.appendChild(n);B.appendChild(cloud);B.appendChild(b1);B.appendChild(b2);B.appendChild(excel);B.appendChild(fi);
+  B.appendChild(n);B.appendChild(cloud);B.appendChild(b1);B.appendChild(b2);var bp=mk('button','option-button','下載完整備份（含照片）');bp.type='button';bp.onclick=function(){window.cloudLedgerPhotos?.backup().catch(function(e){alert('備份失敗：'+e.message)})};B.appendChild(bp);B.appendChild(excel);B.appendChild(fi);
   B.appendChild(mk('div','dh','完整備份包含支出、手動收入、投資轉出、自訂選項、定期排程、信用卡摘要及代刷分攤（不含原始帳單）。股息由股股帶入，不重複備份。匯入前會先顯示差異，保留現有紀錄。'));
   B.appendChild(msg);
 }
@@ -1036,13 +1037,7 @@ function showDet(id){
   }
   drawOptions(r,'p',D.querySelector('.pays'),false,function(){showFunding(true)});
   showFunding();
-  var photoTools=mk('div','photo-tools');
-  var photoPick=mk('input');photoPick.type='file';photoPick.accept='image/*';photoPick.hidden=true;photoPick.setAttribute('aria-label','選擇明細照片');
-  var photoChoose=mk('button','',r.photo?'更換照片':'附加照片');photoChoose.type='button';photoChoose.onclick=function(){photoPick.click()};
-  photoTools.appendChild(photoChoose);
-  if(r.photo){var photoRemove=mk('button','remove-photo','移除照片');photoRemove.type='button';photoRemove.onclick=function(){var before=r.photo;delete r.photo;if(r===editDraft){photoChoose.textContent='附加照片';photoTools.querySelector('.remove-photo')?.remove()}else{if(!save()){r.photo=before;return}render();showDet(id)}};photoTools.appendChild(photoRemove)}
-  photoPick.onchange=function(){var file=photoPick.files&&photoPick.files[0];photoPick.value='';if(!file)return;if(!file.type||!file.type.startsWith('image/')){alert('請選擇圖片檔案。');return}if(file.size>20*1024*1024){alert('圖片原檔超過 20 MB，請先選擇較小的圖片。');return}compressLedgerPhoto(file).then(function(data){var before=r.photo;r.photo=data;if(r!==editDraft&&!save()){if(before)r.photo=before;else delete r.photo;alert('照片沒有儲存成功，原紀錄保留。');return}photoChoose.textContent='更換照片';if(!photoTools.querySelector('.remove-photo')){var rm=mk('button','remove-photo','移除照片');rm.type='button';rm.onclick=function(){var old=r.photo;delete r.photo;if(r===editDraft){photoChoose.textContent='附加照片';rm.remove()}else if(save()){render();showDet(id)}else r.photo=old};photoTools.appendChild(rm)}if(r!==editDraft)render()}).catch(function(){alert('圖片處理失敗，請換一張照片再試。')})};
-  photoTools.appendChild(photoPick);D.appendChild(photoTools);
+  window.cloudLedgerPhotos?.panel(r,D);D.insertBefore(D.querySelector('.ph-panel'),D.querySelector(':scope>input[type="text"]'));
   var input=D.querySelector('input[type="text"]'),suggestions=mk('div','note-suggestions');
   suggestions.hidden=true;D.appendChild(suggestions);
   input.setAttribute('aria-label','備註');
@@ -1173,6 +1168,7 @@ $('dclr').onclick=function(){pickDate=null;syncChip();settle('改回今天了')}
 hideDet();showAmt();render();syncChip();settle(bkDue()?'已經超過一個月沒備份了，點我到備份頁存一份吧':null);
 $('say').onclick=function(){if(bkDue())openSheet('backup')};
 </script>
+<script src="photos.js"></script>
 <script src="income.js?v=60"></script>
 <script src="voice.js"></script>
 <script src="cloud-sync.js"></script>
