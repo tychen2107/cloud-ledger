@@ -99,7 +99,8 @@ window.cloudLedgerPhotos={panel,view,backup,restore,tick};
 const css=mk('style');css.textContent=`
 .row .l1{display:flex;align-items:center;min-width:0;white-space:nowrap}.row .l1 em{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .row .paymeta{display:block;max-width:100%;margin:1px 0 0}
-.row small .photo-mark{width:18px;height:14px;margin:0 2px;vertical-align:-3px}
+.row .l1 .photo-mark{flex:none;width:18px;height:16px;margin-left:5px}
+#sheet .row small{white-space:pre-wrap;overflow:visible;overflow-wrap:anywhere}
 .ph-panel{margin-top:8px}.ph-head{display:flex;justify-content:space-between;width:100%;border:1.5px solid #ecdcc4;border-radius:12px;background:#fffefb;color:var(--ink);font:inherit;font-size:14px;padding:9px 10px;cursor:pointer}
 .ph-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;text-align:center}
 .ph-slot{width:100%;height:72px;border:1.5px dashed #ecdcc4;border-radius:14px;background:#fffefb center/cover no-repeat;color:var(--soft);font:inherit;font-size:13px;cursor:pointer}

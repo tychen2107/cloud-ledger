@@ -378,7 +378,7 @@ function render(){markDot();
   list.forEach(function(r){
     var d=new Date(r.t),row=document.createElement('div');row.className='row';
     var hm=(showAll?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n"><div class="l1">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+'</div>'+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+hm+(r.ph||r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
+    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n"><div class="l1">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.ph||r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+'</div>'+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+hm+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
     var photoButton=row.querySelector('.photo-mark');if(photoButton)photoButton.onclick=function(e){e.stopPropagation();openPhoto(r)};row.onclick=function(){window.cloudLedgerClearEditParent?.();startEdit(r)};addDel(row,r);
     L.appendChild(row);
   });
@@ -607,7 +607,7 @@ function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFu
 function closeSheet(){$('sheet').hidden=true}
 function sheetRow(r){
   var d=new Date(r.t),row=mk('div','row');row.dataset.recordId=String(r.id);row.style.setProperty('--tint',CATS[r.c][1]);
-  row.innerHTML=ico(r.c)+'<div class="n"><div class="l1">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+'</div>'+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.ph||r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
+  row.innerHTML=ico(r.c)+'<div class="n"><div class="l1">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.ph||r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+'</div>'+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
   var photoButton=row.querySelector('.photo-mark');if(photoButton)photoButton.onclick=function(e){e.stopPropagation();openPhoto(r)};row.onclick=function(){window.cloudLedgerRememberEditParent?.();closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
 }
 function statRow(i,label,val,max,color,fn){
