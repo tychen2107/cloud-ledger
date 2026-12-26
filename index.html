@@ -88,6 +88,20 @@ body[data-m="rain"]{--cl:#8c9ab5;--c1:#eef2f7;--c2:#c9d6e4;--cl2:#bcc6da;--bl:#c
 .toprow{text-align:center;color:var(--soft);font-size:14px;margin:-4px 0 12px;line-height:1.6}
 .plb{flex:none;align-self:center;font-size:12px;color:var(--soft);margin-right:2px}
 .row em.pm{background:#e6eefa;color:#7f9ab8}
+.row .paymeta{display:inline-block;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;margin-left:6px;color:#9aabb8;font-size:11px}
+.row .photo-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:3px;border:0;background:transparent;color:#a99a85;padding:0;vertical-align:middle;cursor:pointer}
+.row .photo-mark svg{width:14px;height:14px}
+.row .pen{font-size:12px;opacity:.8;margin:0 2px}
+.row button.del{width:38px;height:38px;min-width:38px;display:inline-flex;align-items:center;justify-content:center;padding:0;margin-left:2px;border-radius:12px;color:#b7aa9d}
+.row button.del svg{width:16px;height:16px}
+.row button.del .ok{font-size:10px;white-space:nowrap}
+.det .photo-tools{display:flex;align-items:center;gap:8px;margin-top:7px;flex-wrap:wrap}
+.det .photo-tools button{border:1.5px solid #ecdcc4;background:#fffefb;border-radius:12px;color:var(--ink);font:inherit;font-size:13px;padding:5px 10px;cursor:pointer}
+.det .photo-tools .remove-photo{color:#b77d78}
+#photo-preview{width:min(92vw,520px);max-height:88vh;border:2px solid #ecdcc4;border-radius:20px;padding:12px;background:#fffdf8;color:var(--ink)}
+#photo-preview::backdrop{background:#51473f99}
+#photo-preview img{display:block;max-width:100%;max-height:72vh;object-fit:contain;margin:0 auto;border-radius:12px}
+#photo-preview .preview-close{display:block;margin:8px 0 0 auto;border:1px solid #ecdcc4;border-radius:12px;background:#fff;color:var(--ink);font:inherit;padding:6px 14px}
 .arow{display:flex;align-items:center}.arow .amt{flex:1}
 .dbox,.dsp{flex:none;width:80px;display:flex;align-items:center;gap:2px}
 .dchip{position:relative;display:inline-block;border:1.5px solid #ecdcc4;background:#fffefb;border-radius:14px;font-size:13px;color:var(--soft);padding:4px 10px;cursor:pointer}
@@ -261,6 +275,7 @@ body[data-quick] .k{padding:6px 0}
   <button class="bk" type="button" id="cloud-ledger-logout" hidden>登出並回本機帳本</button>
  </div>
 </dialog>
+<dialog id="photo-preview" aria-label="明細照片"><img id="photo-preview-image" alt="這筆記帳的照片"><button class="preview-close" id="photo-preview-close" type="button">關閉</button></dialog>
 <dialog id="voice-dialog" aria-labelledby="voice-title">
   <div class="ph"><b id="voice-title">語音記帳</b><button id="voice-close" type="button" aria-label="關閉">×</button></div>
   <form id="voice-form">
@@ -307,6 +322,11 @@ window.cloudLedgerPrivacyOn=function(){return privacyAmounts};
 window.cloudLedgerTogglePrivacy=function(){privacyAmounts=!privacyAmounts;try{sessionStorage.setItem('cloud-ledger-mask',privacyAmounts?'1':'0')}catch(e){}};
 window.cloudLedgerDisplayAmount=function(s){return privacyAmounts?'****':s};
 function fmt(n){return window.cloudLedgerDisplayAmount('$'+n.toLocaleString('en-US'))}
+function photoGlyph(){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.5"/><path d="m21 15-5-5L5 20"/></svg>'}
+function openPhoto(r){if(!r||!r.photo)return;var d=$('photo-preview'),img=$('photo-preview-image');img.src=r.photo;if(!d.open)d.showModal()}
+$('photo-preview-close').onclick=function(){$('photo-preview').close();$('photo-preview-image').removeAttribute('src')};
+$('photo-preview').addEventListener('click',function(e){if(e.target===$('photo-preview')){$('photo-preview').close();$('photo-preview-image').removeAttribute('src')}});
+function paymentMeta(r){return [r.p,r.f].filter(Boolean).join(' · ')}
 
 /* 雲朵表情 */
 var EY='#6b5a4e';
@@ -358,8 +378,8 @@ function render(){markDot();
   list.forEach(function(r){
     var d=new Date(r.t),row=document.createElement('div');row.className='row';
     var hm=(showAll?(d.getMonth()+1)+'/'+d.getDate()+' ':'')+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
-    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+(r.f?'<em class="pm">'+esc(r.f)+'</em>':'')+'<small>'+hm+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
-    row.onclick=function(){window.cloudLedgerClearEditParent?.();startEdit(r)};addDel(row,r);
+    row.style.setProperty('--tint',CATS[r.c][1]);row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.s?'<em>'+esc(r.s)+'</em>':'')+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+hm+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
+    var photoButton=row.querySelector('.photo-mark');if(photoButton)photoButton.onclick=function(e){e.stopPropagation();openPhoto(r)};row.onclick=function(){window.cloudLedgerClearEditParent?.();startEdit(r)};addDel(row,r);
     L.appendChild(row);
   });
 }
@@ -587,8 +607,8 @@ function openSheet(mode,o){var n=new Date();S=Object.assign({mode:mode,y:n.getFu
 function closeSheet(){$('sheet').hidden=true}
 function sheetRow(r){
   var d=new Date(r.t),row=mk('div','row');row.dataset.recordId=String(r.id);row.style.setProperty('--tint',CATS[r.c][1]);
-  row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.s?'<em>'+esc(r.s)+'</em>':'')+(r.p?'<em class="pm">'+esc(r.p)+'</em>':'')+(r.f?'<em class="pm">'+esc(r.f)+'</em>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen">✎</span>';
-  row.onclick=function(){window.cloudLedgerRememberEditParent?.();closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
+  row.innerHTML=ico(r.c)+'<div class="n">'+CATS[r.c][0]+(r.photo?'<button type="button" class="photo-mark" aria-label="查看照片">'+photoGlyph()+'</button>':'')+(r.s?'<em>'+esc(r.s)+'</em>':'')+(paymentMeta(r)?'<span class="paymeta" title="'+esc(paymentMeta(r))+'">'+esc(paymentMeta(r))+'</span>':'')+'<small>'+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+(r.n?' '+esc(r.n):'')+'</small></div><b style="font-weight:400">'+fmt(r.a)+'</b><span class="pen" aria-hidden="true">✎</span>';
+  var photoButton=row.querySelector('.photo-mark');if(photoButton)photoButton.onclick=function(e){e.stopPropagation();openPhoto(r)};row.onclick=function(){window.cloudLedgerRememberEditParent?.();closeSheet();startEdit(r)};addDel(row,r,drawSheet);return row;
 }
 function statRow(i,label,val,max,color,fn){
   var d=mk('div','sr');d.innerHTML=(i===null?'':ico(i))+'<div class="sn"><div class="sl"><span>'+label+'</span><b>'+fmt(val)+(i===null?'':' ›')+'</b></div><div class="bt"><i style="width:'+Math.max(3,Math.round(val/max*100))+'%;background:'+color+'"></i></div></div>';
@@ -997,6 +1017,13 @@ function hideDet(){
   details.removeAttribute('data-record');
   details.replaceChildren();
 }
+function compressLedgerPhoto(file){return new Promise(function(resolve,reject){
+  var reader=new FileReader();reader.onerror=reject;reader.onload=function(){var img=new Image();img.onerror=reject;img.onload=function(){
+    var max=1280,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale));
+    var ctx=canvas.getContext('2d');if(!ctx){reject(Error('canvas unavailable'));return}ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    var quality=.76;function encode(){canvas.toBlob(function(blob){if(!blob){reject(Error('encode failed'));return}if(blob.size>180*1024&&quality>.48){quality-=.08;encode();return}if(blob.size>220*1024){var nw=Math.round(canvas.width*.82),nh=Math.round(canvas.height*.82);if(nw<480||nh<480){reject(Error('image too large'));return}var smaller=document.createElement('canvas');smaller.width=nw;smaller.height=nh;smaller.getContext('2d').drawImage(canvas,0,0,nw,nh);canvas=smaller;quality=.62;encode();return}var out=new FileReader();out.onerror=reject;out.onload=function(){resolve(String(out.result))};out.readAsDataURL(blob)},'image/jpeg',quality)}encode()
+  };img.src=String(reader.result)};reader.readAsDataURL(file)
+})}
 function showDet(id){
   var r=id===editId?editDraft:recOf(id),D=$('det');
   if(!r){hideDet();return}
@@ -1009,7 +1036,14 @@ function showDet(id){
   }
   drawOptions(r,'p',D.querySelector('.pays'),false,function(){showFunding(true)});
   showFunding();
-  var input=D.querySelector('input'),suggestions=mk('div','note-suggestions');
+  var photoTools=mk('div','photo-tools');
+  var photoPick=mk('input');photoPick.type='file';photoPick.accept='image/*';photoPick.hidden=true;photoPick.setAttribute('aria-label','選擇明細照片');
+  var photoChoose=mk('button','',r.photo?'更換照片':'附加照片');photoChoose.type='button';photoChoose.onclick=function(){photoPick.click()};
+  photoTools.appendChild(photoChoose);
+  if(r.photo){var photoRemove=mk('button','remove-photo','移除照片');photoRemove.type='button';photoRemove.onclick=function(){var before=r.photo;delete r.photo;if(r===editDraft){photoChoose.textContent='附加照片';photoTools.querySelector('.remove-photo')?.remove()}else{if(!save()){r.photo=before;return}render();showDet(id)}};photoTools.appendChild(photoRemove)}
+  photoPick.onchange=function(){var file=photoPick.files&&photoPick.files[0];photoPick.value='';if(!file)return;if(!file.type||!file.type.startsWith('image/')){alert('請選擇圖片檔案。');return}if(file.size>20*1024*1024){alert('圖片原檔超過 20 MB，請先選擇較小的圖片。');return}compressLedgerPhoto(file).then(function(data){var before=r.photo;r.photo=data;if(r!==editDraft&&!save()){if(before)r.photo=before;else delete r.photo;alert('照片沒有儲存成功，原紀錄保留。');return}photoChoose.textContent='更換照片';if(!photoTools.querySelector('.remove-photo')){var rm=mk('button','remove-photo','移除照片');rm.type='button';rm.onclick=function(){var old=r.photo;delete r.photo;if(r===editDraft){photoChoose.textContent='附加照片';rm.remove()}else if(save()){render();showDet(id)}else r.photo=old};photoTools.appendChild(rm)}if(r!==editDraft)render()}).catch(function(){alert('圖片處理失敗，請換一張照片再試。')})};
+  photoTools.appendChild(photoPick);D.appendChild(photoTools);
+  var input=D.querySelector('input[type="text"]'),suggestions=mk('div','note-suggestions');
   suggestions.hidden=true;D.appendChild(suggestions);
   input.setAttribute('aria-label','備註');
   input.oninput=function(){r.n=input.value;saveDetails(r)};
@@ -1145,7 +1179,7 @@ $('say').onclick=function(){if(bkDue())openSheet('backup')};
 <script src="recurring.js"></script>
 <script src="quick-comfort.js"></script>
 <script src="card-reconcile.js?v=61"></script>
-<script src="navigation.js?v=62"></script>
+<script src="navigation.js?v=63"></script>
 <script>if('serviceWorker' in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})</script>
 </body>
 </html>

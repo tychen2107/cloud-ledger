@@ -1,6 +1,6 @@
-const prefix='cloud-ledger-v',shell=prefix+'62';
+const prefix='cloud-ledger-v',shell=prefix+'63';
 const entry=new URL('index.html',self.registration.scope).href;
-const files=['card-local-libraries-LICENSE.txt','card-ocr-core.wasm.js','card-ocr-worker.js','card-ocr.js','card-pdf-resources.json','card-pdf-worker.mjs','card-pdf.mjs','card-reconcile.js','card-reconcile.js?v=61','navigation.js','navigation.js?v=62','chi_tra.traineddata.gz','eng.traineddata.gz','index.html','excel.js','income.js','income.js?v=60','recurring.js','quick-comfort.js','voice.js','cloud-sync.js','manifest.webmanifest','icon-192.png','icon-512.png','icon.svg','icon-maskable-512.png','apple-touch-icon.png','favicon-32.png'];
+const files=['card-local-libraries-LICENSE.txt','card-ocr-core.wasm.js','card-ocr-worker.js','card-ocr.js','card-pdf-resources.json','card-pdf-worker.mjs','card-pdf.mjs','card-reconcile.js','card-reconcile.js?v=61','navigation.js','navigation.js?v=63','chi_tra.traineddata.gz','eng.traineddata.gz','index.html','excel.js','income.js','income.js?v=60','recurring.js','quick-comfort.js','voice.js','cloud-sync.js','manifest.webmanifest','icon-192.png','icon-512.png','icon.svg','icon-maskable-512.png','apple-touch-icon.png','favicon-32.png'];
 const assets=new Set(files.map(file=>new URL(file,self.registration.scope).href));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(shell);
@@ -19,5 +19,5 @@ self.addEventListener('fetch',event=>{
  if(event.request.mode==='navigate'){
   event.respondWith(fetch(event.request).catch(async()=>await (await caches.open(shell)).match(entry)||Response.error()));return;
  }
- if(assets.has(url.href))event.respondWith((async()=>{const cache=await caches.open(shell);if(['60','61','62'].includes(url.searchParams.get('v'))){const pinned=await cache.match(url.href);if(pinned)return pinned;}try{return await fetch(event.request)}catch{return await cache.match(url.href)||Response.error()}})());
+ if(assets.has(url.href))event.respondWith((async()=>{const cache=await caches.open(shell);if(['61','62','63'].includes(url.searchParams.get('v'))){const pinned=await cache.match(url.href);if(pinned)return pinned;}try{return await fetch(event.request)}catch{return await cache.match(url.href)||Response.error()}})());
 });
